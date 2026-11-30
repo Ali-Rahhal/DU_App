@@ -64,7 +64,7 @@ export default function CollectionPage({
 
   const [previewData, setPreviewData] = useState<any>(null);
 
-  const totalPages = Math.ceil(total / PAGE_SIZE);
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   const [summaryCurrency, setSummaryCurrency] = useState<
     "1" | "2" | "MOH_USD" | "MOH_LBP"
@@ -179,73 +179,77 @@ export default function CollectionPage({
     });
   };
 
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
+
   return (
     <Layout>
       <div className="container-fluid py-4">
         <div className="collection-header mb-4">
-          <h2>Pending Open Invoices</h2>
+          <div className="collection-title">
+            <h2>Pending Open Invoices</h2>
+            <span className="collection-count">{total} total</span>
+          </div>
 
-          <div className="collection-actions">
-            <div className="selected-summary">
-              <div className="summary-header">
-                <div className="selected-counter">
-                  <i className="ti-check-box" />
-
-                  <span>
-                    {selectedInvoices.length} invoice
-                    {selectedInvoices.length !== 1 && "s"} selected
-                  </span>
-                </div>
-
-                <Form.Select
-                  size="sm"
-                  className="summary-currency"
-                  value={summaryCurrency}
-                  onChange={(e) =>
-                    setSummaryCurrency(
-                      e.target.value as "MOH_USD" | "MOH_LBP" | "1" | "2",
-                    )
-                  }
-                >
-                  {companyId === "SADCO" ? (
-                    <>
-                      <option value="1">LBP</option>
-                      <option value="2">USD</option>
-                    </>
-                  ) : (
-                    <>
-                      <option value="MOH_LBP">LBP</option>
-                      <option value="MOH_USD">USD</option>
-                    </>
-                  )}
-                </Form.Select>
+          <div className="selected-summary">
+            <div className="summary-header">
+              <div className="selected-counter">
+                <i className="ti-check-box" />
+                <span>
+                  {selectedInvoices.length} invoice
+                  {selectedInvoices.length !== 1 && "s"} selected
+                </span>
               </div>
 
-              <div className="summary-cards">
-                <div className="summary-card">
-                  <small>Invoice Total</small>
-
-                  <h5>
-                    {summary.invoice.toLocaleString(undefined, {
-                      maximumFractionDigits: 2,
-                    })}{" "}
-                    {currencyMap[summaryCurrency]?.symbol}
-                  </h5>
-                </div>
-
-                <div className="summary-card">
-                  <small>VAT Total</small>
-
-                  <h5>
-                    {summary.vat.toLocaleString(undefined, {
-                      maximumFractionDigits: 2,
-                    })}{" "}
-                    {currencyMap[summaryCurrency]?.symbol}
-                  </h5>
-                </div>
-              </div>
+              <Form.Select
+                size="sm"
+                className="summary-currency"
+                value={summaryCurrency}
+                onChange={(e) =>
+                  setSummaryCurrency(
+                    e.target.value as "MOH_USD" | "MOH_LBP" | "1" | "2",
+                  )
+                }
+              >
+                {companyId === "SADCO" ? (
+                  <>
+                    <option value="1">LBP</option>
+                    <option value="2">USD</option>
+                  </>
+                ) : (
+                  <>
+                    <option value="MOH_LBP">LBP</option>
+                    <option value="MOH_USD">USD</option>
+                  </>
+                )}
+              </Form.Select>
             </div>
 
+            <div className="summary-cards">
+              <div className="summary-card">
+                <small>Invoice Total</small>
+                <h5>
+                  {summary.invoice.toLocaleString(undefined, {
+                    maximumFractionDigits: 2,
+                  })}{" "}
+                  {currencyMap[summaryCurrency]?.symbol}
+                </h5>
+              </div>
+
+              <div className="summary-card">
+                <small>VAT Total</small>
+                <h5>
+                  {summary.vat.toLocaleString(undefined, {
+                    maximumFractionDigits: 2,
+                  })}{" "}
+                  {currencyMap[summaryCurrency]?.symbol}
+                </h5>
+              </div>
+            </div>
+          </div>
+
+          <div className="collection-buttons">
             <Button onClick={() => setShowAutomatic(true)}>
               Automatic FIFO
             </Button>
@@ -297,7 +301,7 @@ export default function CollectionPage({
         <div className="custom-pagination">
           <button
             className="page-btn"
-            disabled={page === 1}
+            disabled={page <= 1}
             onClick={() => setPage(1)}
           >
             <i className="ti-angle-double-left" />
@@ -305,19 +309,19 @@ export default function CollectionPage({
 
           <button
             className="page-btn"
-            disabled={page === 1}
+            disabled={page <= 1}
             onClick={() => setPage(page - 1)}
           >
             <i className="ti-angle-left" />
           </button>
 
           <div className="page-indicator">
-            Page <span>{page}</span> of <span>{totalPages || 1}</span>
+            Page <span>{page}</span> of <span>{totalPages}</span>
           </div>
 
           <button
             className="page-btn"
-            disabled={page === totalPages}
+            disabled={page >= totalPages}
             onClick={() => setPage(page + 1)}
           >
             <i className="ti-angle-right" />
@@ -325,7 +329,7 @@ export default function CollectionPage({
 
           <button
             className="page-btn"
-            disabled={page === totalPages}
+            disabled={page >= totalPages}
             onClick={() => setPage(totalPages)}
           >
             <i className="ti-angle-double-right" />

@@ -1,6 +1,6 @@
 {
   "name": "du_website",
-  "version": "27.11.2026-1.3.2",
+  "version": "30.11.2026-1.3.3",
   "private": true,
   "scripts": {
     "dev": "next dev -p 5006",

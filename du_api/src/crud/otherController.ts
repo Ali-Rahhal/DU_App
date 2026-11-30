@@ -597,14 +597,19 @@ const getDashboardData = async (user_id: number, companyId: string) => {
                         WHEN ISNULL(ptp.old_quantity, 0) = 0 THEN CONVERT(DECIMAL(18, 1), 0)
                         ELSE CONVERT(DECIMAL(18, 1), ((tp.current_qty - ISNULL(ptp.old_quantity, 0)) * 100.0) / ISNULL(ptp.old_quantity, 0))
                     END,
-        image_url = i.base_path + '/' + i.folder_path + '/' + i.physical_file_name  -- Product image
+         image_url = i.image_url
     FROM #top5Products AS tp
     LEFT JOIN #previousTop5Products AS ptp
         ON ptp.item = tp.item
-    LEFT JOIN dbo.image AS i
-        ON i.owner_code = tp.item_code
-        AND i.is_active = 1
-        AND i.owner_type = 1                     -- Owner type 1 = Product image
+    OUTER APPLY (
+        SELECT TOP 1
+            image_url = img.base_path + '/' + img.folder_path + '/' + img.physical_file_name
+        FROM dbo.image AS img
+        WHERE img.owner_code = tp.item_code
+            AND img.is_active = 1
+            AND img.owner_type = 1
+        ORDER BY img.image_id
+    ) AS i                    -- Owner type 1 = Product image
     ORDER BY tp.current_qty DESC;
 
     -- Clean up temporary tables

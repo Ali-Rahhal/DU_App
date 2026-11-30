@@ -30,7 +30,7 @@ interface Invoice {
 interface PaymentInput {
   amount: string;
 
-  currency: "MOH_USD" | "MOH_LBP";
+  currency: "MOH_USD" | "MOH_LBP" | "1" | "2";
 }
 
 interface ManualInvoicePayment {
@@ -91,6 +91,7 @@ interface Props {
   onCheckout: () => void;
 
   currencyMap: any;
+  companyId: string;
 }
 
 const ManualPaymentModals = ({
@@ -111,17 +112,36 @@ const ManualPaymentModals = ({
   onCheckout,
 
   currencyMap,
+  companyId,
 }: Props) => {
-  const AVAILABLE_CURRENCIES = [
-    {
-      value: "MOH_USD",
-      label: "USD ($)",
-    },
-    {
-      value: "MOH_LBP",
-      label: "LBP (L.L)",
-    },
-  ];
+  let AVAILABLE_CURRENCIES = [];
+  if (companyId === "SADCO") {
+    AVAILABLE_CURRENCIES = [
+      {
+        value: "MOH_USD",
+        label: "USD ($)",
+      },
+
+      {
+        value: "MOH_LBP",
+        label: "LBP (L.L)",
+      },
+    ];
+  } else {
+    AVAILABLE_CURRENCIES = [
+      {
+        value: "2",
+        label: "USD ($)",
+      },
+
+      {
+        value: "1",
+        label: "LBP (L.L)",
+      },
+    ];
+  }
+
+  const USD_Code = companyId === "SADCO" ? "2" : "MOH_USD";
 
   /*
     Invoice payments
@@ -143,7 +163,7 @@ const ManualPaymentModals = ({
           payments: [
             {
               amount: "",
-              currency: "MOH_USD",
+              currency: USD_Code,
             },
           ],
         })),
@@ -207,7 +227,7 @@ const ManualPaymentModals = ({
 
     paymentIndex: number,
 
-    currency: "MOH_USD" | "MOH_LBP",
+    currency: "MOH_USD" | "MOH_LBP" | "1" | "2",
   ) => {
     setInvoicePayments((prev) =>
       prev.map((invoice) => {
@@ -254,7 +274,7 @@ const ManualPaymentModals = ({
 
             {
               amount: "",
-              currency: available.value as "MOH_USD" | "MOH_LBP",
+              currency: available.value as "MOH_USD" | "MOH_LBP" | "1" | "2",
             },
           ],
         };
@@ -442,7 +462,7 @@ const ManualPaymentModals = ({
         let remainingUSD = convertCurrency(
           Number(invoice.remaining_amount),
           invoice.currency_code,
-          "MOH_USD",
+          USD_Code,
         );
 
         // Subtract already entered payments
@@ -453,11 +473,7 @@ const ManualPaymentModals = ({
 
           if (value <= 0) return;
 
-          const paymentUSD = convertCurrency(
-            value,
-            payment.currency,
-            "MOH_USD",
-          );
+          const paymentUSD = convertCurrency(value, payment.currency, USD_Code);
 
           remainingUSD -= paymentUSD;
         });
@@ -469,7 +485,7 @@ const ManualPaymentModals = ({
         // Convert remaining USD to selected payment currency
         const amount = convertCurrency(
           remainingUSD,
-          "MOH_USD",
+          USD_Code,
           current.currency,
         );
 
@@ -511,19 +527,19 @@ const ManualPaymentModals = ({
           return;
         }
 
-        totalUSD += convertCurrency(amount, payment.currency, "MOH_USD");
+        totalUSD += convertCurrency(amount, payment.currency, USD_Code);
       }
 
       const invoiceUSD = convertCurrency(
         Number(invoice.remaining_amount),
         invoice.currency_code,
-        "MOH_USD",
+        USD_Code,
       );
 
       if (
         totalUSD >
         invoiceUSD +
-          currencyMap["MOH_USD"].deadAmount / currencyMap["MOH_USD"].ratio
+          currencyMap[USD_Code].deadAmount / currencyMap[USD_Code].ratio
       ) {
         toast.error(
           `Invoice #${invoice.transaction_header_code}: payment exceeds remaining balance`,

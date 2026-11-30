@@ -404,6 +404,8 @@
   // Mobile
 
   @media (max-width: 768px) {
+    z-index: 2001;
+
     .modal-body {
       padding: 14px;
     }
@@ -774,6 +776,8 @@
   // Mobile
 
   @media (max-width: 768px) {
+    z-index: 2001;
+
     .modal-body {
       padding: 14px;
     }
@@ -1233,6 +1237,8 @@
   ============================ */
 
   @media (max-width: 768px) {
+    z-index: 2002;
+
     .modal-body {
       padding: 15px;
     }

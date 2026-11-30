@@ -20,10 +20,20 @@ import {
 } from "@/utils/apiCalls";
 
 import Layout from "@/components/Layout/Layout";
+import { GetServerSideProps } from "next";
 
 const PAGE_SIZE = 10;
 
-export default function CollectionPage() {
+export const getServerSideProps: GetServerSideProps = async (ctx) => {
+  const companyId = ctx.req.cookies["companyIdCustomerPortalApp"] ?? null;
+  return { props: { companyId } };
+};
+
+export default function CollectionPage({
+  companyId,
+}: {
+  companyId: string | null;
+}) {
   const [invoices, setInvoices] = useState<any[]>([]);
 
   const [total, setTotal] = useState(0);
@@ -56,9 +66,9 @@ export default function CollectionPage() {
 
   const totalPages = Math.ceil(total / PAGE_SIZE);
 
-  const [summaryCurrency, setSummaryCurrency] = useState<"MOH_USD" | "MOH_LBP">(
-    "MOH_LBP",
-  );
+  const [summaryCurrency, setSummaryCurrency] = useState<
+    "1" | "2" | "MOH_USD" | "MOH_LBP"
+  >(companyId === "SADCO" ? "1" : "MOH_LBP");
 
   const [currencyMap, setCurrencyMap] = useState({});
 
@@ -192,11 +202,22 @@ export default function CollectionPage() {
                   className="summary-currency"
                   value={summaryCurrency}
                   onChange={(e) =>
-                    setSummaryCurrency(e.target.value as "MOH_USD" | "MOH_LBP")
+                    setSummaryCurrency(
+                      e.target.value as "MOH_USD" | "MOH_LBP" | "1" | "2",
+                    )
                   }
                 >
-                  <option value="MOH_LBP">LBP</option>
-                  <option value="MOH_USD">USD</option>
+                  {companyId === "SADCO" ? (
+                    <>
+                      <option value="1">LBP</option>
+                      <option value="2">USD</option>
+                    </>
+                  ) : (
+                    <>
+                      <option value="MOH_LBP">LBP</option>
+                      <option value="MOH_USD">USD</option>
+                    </>
+                  )}
                 </Form.Select>
               </div>
 
@@ -270,6 +291,7 @@ export default function CollectionPage() {
           onToggleInvoice={toggleInvoice}
           loading={loading}
           currencyMap={currencyMap}
+          companyId={companyId}
         />
 
         <div className="custom-pagination">
@@ -334,6 +356,7 @@ export default function CollectionPage() {
           onCheckout={() => {
             // TODO checkout
           }}
+          companyId={companyId}
         />
 
         {/* MANUAL PAYMENT */}
@@ -362,6 +385,7 @@ export default function CollectionPage() {
             // TODO checkout
           }}
           currencyMap={currencyMap}
+          companyId={companyId}
         />
       </div>
     </Layout>

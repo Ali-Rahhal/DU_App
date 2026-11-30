@@ -68,6 +68,7 @@ interface Props {
   previewData: PreviewResult | null;
 
   onCheckout: () => void;
+  companyId: string;
 }
 
 const AutomaticPaymentModals = ({
@@ -82,27 +83,42 @@ const AutomaticPaymentModals = ({
   previewData,
 
   onCheckout,
+  companyId,
 }: Props) => {
   /*
  FIFO PAYMENTS
 */
+  let AVAILABLE_CURRENCIES = [];
+  if (companyId === "SADCO") {
+    AVAILABLE_CURRENCIES = [
+      {
+        value: "MOH_USD",
+        label: "USD ($)",
+      },
 
-  const AVAILABLE_CURRENCIES = [
-    {
-      value: "MOH_USD",
-      label: "USD ($)",
-    },
+      {
+        value: "MOH_LBP",
+        label: "LBP (L.L)",
+      },
+    ];
+  } else {
+    AVAILABLE_CURRENCIES = [
+      {
+        value: "2",
+        label: "USD ($)",
+      },
 
-    {
-      value: "MOH_LBP",
-      label: "LBP (L.L)",
-    },
-  ];
+      {
+        value: "1",
+        label: "LBP (L.L)",
+      },
+    ];
+  }
 
   const [fifoPayments, setFifoPayments] = useState([
     {
       amount: "",
-      currency: "MOH_USD",
+      currency: companyId === "SADCO" ? "2" : "MOH_USD",
     },
   ]);
 

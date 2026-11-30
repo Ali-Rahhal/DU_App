@@ -37,9 +37,17 @@ const getPendingOpenInvoices = async (
 
     is_active: true,
 
-    invoice_type_id: {
-      in: [7],
-    },
+    ...(companyId !== "SADCO" && {
+      invoice_type_id: {
+        in: [7],
+      },
+    }),
+
+    ...(companyId === "SADCO" && {
+      invoice_type_id: {
+        in: [1, 2],
+      },
+    }),
 
     remaining_amount: {
       not: 0,
@@ -148,7 +156,17 @@ const getCreditNotes = async (userId: number, companyId: string) => {
 
       is_active: true,
 
-      invoice_type_id: 30,
+      ...(companyId !== "SADCO" && {
+        invoice_type_id: {
+          in: [30],
+        },
+      }),
+
+      ...(companyId === "SADCO" && {
+        invoice_type_id: {
+          in: [1, 2],
+        },
+      }),
 
       remaining_amount: {
         lt: 0,
@@ -371,7 +389,20 @@ const fifoPreviewController = async (
               in: creditIds,
             },
 
-            invoice_type_id: 30,
+            ...(companyId !== "SADCO" && {
+              invoice_type_id: {
+                in: [30],
+              },
+            }),
+            ...(companyId === "SADCO" && {
+              invoice_type_id: {
+                in: [1, 2],
+              },
+            }),
+
+            remaining_amount: {
+              lt: 0,
+            },
 
             is_active: true,
           },
@@ -478,9 +509,17 @@ const fifoPreviewController = async (
 
       is_active: true,
 
-      invoice_type_id: {
-        not: 30,
-      },
+      ...(companyId !== "SADCO" && {
+        invoice_type_id: {
+          notIn: [30],
+        },
+      }),
+
+      ...(companyId === "SADCO" && {
+        invoice_type_id: {
+          in: [1],
+        },
+      }),
 
       remaining_amount: {
         gt: 0,
@@ -873,8 +912,18 @@ const manualPreviewController = async (
         in: invoiceIds,
       },
       is_active: true,
-      invoice_type_id: {
-        not: 30,
+      ...(companyId !== "SADCO" && {
+        invoice_type_id: {
+          notIn: [30],
+        },
+      }),
+      ...(companyId === "SADCO" && {
+        invoice_type_id: {
+          in: [1],
+        },
+      }),
+      remaining_amount: {
+        gt: 0,
       },
     },
     select: {
@@ -907,7 +956,19 @@ const manualPreviewController = async (
             open_invoice_id: {
               in: creditIds,
             },
-            invoice_type_id: 30,
+            ...(companyId === "SADCO" && {
+              invoice_type_id: {
+                in: [30],
+              },
+            }),
+            ...(companyId === "SADCO" && {
+              invoice_type_id: {
+                in: [1, 2],
+              },
+            }),
+            remaining_amount: {
+              lt: 0,
+            },
             is_active: true,
           },
           select: {

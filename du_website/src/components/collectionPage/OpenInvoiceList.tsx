@@ -22,6 +22,7 @@ interface Props {
   onToggleInvoice: (invoice: OpenInvoice) => void;
   loading?: boolean;
   currencyMap: any;
+  companyId: string;
 }
 
 const formatDate = (date: string) => new Date(date).toLocaleDateString();
@@ -32,6 +33,7 @@ const OpenInvoiceList = ({
   onToggleInvoice,
   loading = false,
   currencyMap,
+  companyId,
 }: Props) => {
   if (loading) return <div className="text-center py-5">Loading...</div>;
 
@@ -69,7 +71,12 @@ const OpenInvoiceList = ({
               const selected = selectedInvoices.some(
                 (x) => x.open_invoice_id === invoice.open_invoice_id,
               );
-              const isSelectable = invoice.invoice_type_id !== "30";
+
+              const isSelectable =
+                companyId !== "SADCO"
+                  ? invoice.invoice_type_id !== "30"
+                  : invoice.invoice_type_id === "1" &&
+                    invoice.remaining_amount > 0;
 
               return (
                 <tr
@@ -116,12 +123,12 @@ const OpenInvoiceList = ({
                   </td>
 
                   <td>
-                    {invoice.vat_invoice_amount.toLocaleString()}{" "}
+                    {invoice.vat_invoice_amount?.toLocaleString()}{" "}
                     {invoice.vat_currency_symbol}
                   </td>
 
                   <td>
-                    {invoice.vat_remaining_amount.toLocaleString()}{" "}
+                    {invoice.vat_remaining_amount?.toLocaleString()}{" "}
                     {invoice.vat_currency_symbol}
                   </td>
                 </tr>
@@ -138,7 +145,10 @@ const OpenInvoiceList = ({
           const selected = selectedInvoices.some(
             (x) => x.open_invoice_id === invoice.open_invoice_id,
           );
-          const isSelectable = invoice.invoice_type_id !== "30";
+          const isSelectable =
+            companyId !== "SADCO"
+              ? invoice.invoice_type_id !== "30"
+              : invoice.invoice_type_id === "1" && invoice.remaining_amount > 0;
 
           return (
             <Card

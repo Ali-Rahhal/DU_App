@@ -528,79 +528,43 @@ const getDashboardData = async (user_id: number, companyId: string) => {
   // `;
   const productSales = await prisma.$queryRaw`
     DECLARE @login_code NVARCHAR(50) = ${user.code},
-            @default_days INT = 90,        -- Lookback period in days
+            @default_days INT = 90,
             @today DATETIME = GETDATE();
 
-    -- STEP 9a: Get top 10 products by total sales value from parent transactions
-    -- Transaction A: Type 4 delivery/invoice to customer
-    -- Transaction B: Parent transaction that has A's ID in its parent_transaction_header_id
-    -- We take transaction body from Transaction B
+    -- STEP 9a: Get top 10 products by total sales value
     SELECT TOP 10
         i.item_code,
         item = i.description,
         current_qty = SUM(tb.approved_quantity)
     INTO #top5Products
-    FROM dbo.transaction_header AS th_a  -- Transaction A: Type 4 delivery/invoice
-    JOIN dbo.transaction_header AS th_b  -- Transaction B: The parent transaction
+    FROM dbo.transaction_header AS th_a
+    JOIN dbo.transaction_header AS th_b
         ON th_a.parent_transaction_header_id = th_b.transaction_header_id
         AND th_b.is_active = 1
         AND th_b.transaction_status NOT IN (9, 10)
-    -- Join to transaction body from Transaction B (the parent)
     JOIN dbo.transaction_body AS tb
         ON tb.transaction_header_id = th_b.transaction_header_id
     JOIN dbo.item AS i
         ON i.item_code = tb.item_code
     WHERE th_a.is_active = 1
         AND th_a.transaction_status NOT IN (9, 10)
-        AND th_a.transaction_type = 4                      -- Delivery transactions
+        AND th_a.transaction_type = 4
         AND th_a.destination_code = @login_code
         AND CONVERT(DATE, th_a.date_added)
-            BETWEEN DATEADD(DAY, -@default_days, @today) AND @today  -- Last 90 days
+            BETWEEN DATEADD(DAY, -@default_days, @today) AND @today
         AND tb.is_active = 1
         AND tb.approved_quantity > 0
         AND i.is_active = 1
         AND i.status = 1
     GROUP BY i.item_code, i.description
-    ORDER BY SUM(tb.total_final_price) DESC;            -- Order by sales value
+    ORDER BY SUM(tb.total_final_price) DESC;
 
-    -- STEP 9b: Get sales quantities for same products in previous period (previous 90 days, shifted by 1 month)
-    SELECT 
-        tp.item,
-        old_quantity = SUM(ISNULL(tb.approved_quantity, 0))
-    INTO #previousTop5Products
-    FROM #top5Products AS tp
-    INNER JOIN dbo.transaction_body AS tb
-        ON tb.item_code = tp.item_code
-    INNER JOIN dbo.transaction_header AS th_b  -- Parent transaction
-        ON th_b.transaction_header_id = tb.transaction_header_id
-        AND th_b.is_active = 1
-        AND th_b.transaction_status NOT IN (9, 10)
-    -- Join to find Transaction A that links to this parent
-    INNER JOIN dbo.transaction_header AS th_a
-        ON th_b.parent_transaction_header_id = th_a.transaction_header_id
-        AND th_a.is_active = 1
-        AND th_a.transaction_status NOT IN (9, 10)
-        AND th_a.transaction_type = 4
-        AND th_a.destination_code = @login_code
-        AND CONVERT(DATE, th_a.date_added)
-            BETWEEN DATEADD(MONTH, -1, DATEADD(DAY, -@default_days, @today))  -- Previous period start
-            AND DATEADD(MONTH, -1, @today)                                     -- Previous period end
-    WHERE tb.is_active = 1
-        AND tb.approved_quantity > 0
-    GROUP BY tp.item;
-
-    -- STEP 9c: Final result with product details, quantities, and variation percentage
+    -- STEP 9b: Final result with product details and quantities
     SELECT 
         item = tp.item,
         sold_quantity = tp.current_qty,
-        variation = CASE                         -- Percentage change vs previous period
-                        WHEN ISNULL(ptp.old_quantity, 0) = 0 THEN CONVERT(DECIMAL(18, 1), 0)
-                        ELSE CONVERT(DECIMAL(18, 1), ((tp.current_qty - ISNULL(ptp.old_quantity, 0)) * 100.0) / ISNULL(ptp.old_quantity, 0))
-                    END,
-         image_url = i.image_url
+        image_url = i.image_url
     FROM #top5Products AS tp
-    LEFT JOIN #previousTop5Products AS ptp
-        ON ptp.item = tp.item
     OUTER APPLY (
         SELECT TOP 1
             image_url = img.base_path + '/' + img.folder_path + '/' + img.physical_file_name
@@ -609,12 +573,12 @@ const getDashboardData = async (user_id: number, companyId: string) => {
             AND img.is_active = 1
             AND img.owner_type = 1
         ORDER BY img.image_id
-    ) AS i                    -- Owner type 1 = Product image
+    ) AS i
     ORDER BY tp.current_qty DESC;
 
-    -- Clean up temporary tables
-    DROP TABLE #top5Products, #previousTop5Products;
-  `;
+    -- Clean up temporary table
+    DROP TABLE #top5Products;
+`;
 
   // ============================================
   // STEP 10: Get seasonal sales variation

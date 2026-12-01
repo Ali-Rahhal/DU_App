@@ -950,15 +950,8 @@ const Dashboard = () => {
                         <p>{item.item}</p>
                       </div>
 
-                      <p
-                        className={`dashboard-product-variation ${
-                          item.variation >= 0
-                            ? "dashboard-product-variation--positive"
-                            : "dashboard-product-variation--negative"
-                        }`}
-                      >
-                        {item.sold_quantity} {t("dashboard.sold")} (
-                        {item.variation}%)
+                      <p className="dashboard-product-bought">
+                        {item.sold_quantity} {t("dashboard.sold")}
                       </p>
                     </div>
                   ))}

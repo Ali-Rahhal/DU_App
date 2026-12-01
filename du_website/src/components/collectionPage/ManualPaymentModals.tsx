@@ -53,6 +53,10 @@ interface Allocation {
   remaining_after_payment_usd?: number;
 
   currency?: string;
+
+  base_applied_usd?: number;
+  vat_applied_usd?: number;
+  vat_remaining_after_payment_usd?: number;
 }
 
 interface PreviewResult {
@@ -61,6 +65,8 @@ interface PreviewResult {
   used_usd?: number;
 
   unused_usd?: number;
+
+  vat_used_usd?: number;
 
   credit_used_usd?: number;
 
@@ -118,24 +124,24 @@ const ManualPaymentModals = ({
   if (companyId === "SADCO") {
     AVAILABLE_CURRENCIES = [
       {
-        value: "MOH_USD",
-        label: "USD ($)",
-      },
-
-      {
-        value: "MOH_LBP",
-        label: "LBP (L.L)",
-      },
-    ];
-  } else {
-    AVAILABLE_CURRENCIES = [
-      {
         value: "2",
         label: "USD ($)",
       },
 
       {
         value: "1",
+        label: "LBP (L.L)",
+      },
+    ];
+  } else {
+    AVAILABLE_CURRENCIES = [
+      {
+        value: "MOH_USD",
+        label: "USD ($)",
+      },
+
+      {
+        value: "MOH_LBP",
         label: "LBP (L.L)",
       },
     ];
@@ -386,6 +392,22 @@ const ManualPaymentModals = ({
     return usdAmount * toRatio;
   };
 
+  const getDueIn = (invoice: Invoice, currency: string) => {
+    const base = convertCurrency(
+      Number(invoice.remaining_amount),
+      invoice.currency_code,
+      currency,
+    );
+
+    const vat = convertCurrency(
+      Number(invoice.vat_remaining_amount ?? 0),
+      invoice.vat_currency_code ?? invoice.currency_code,
+      currency,
+    );
+
+    return base + vat;
+  };
+
   const handlePayAllFull = () => {
     setInvoicePayments((prev) =>
       prev.map((item) => {
@@ -400,11 +422,7 @@ const ManualPaymentModals = ({
 
         const payment = item.payments[0];
 
-        const amount = convertCurrency(
-          Number(invoice.remaining_amount),
-          invoice.currency_code,
-          payment.currency,
-        );
+        const amount = getDueIn(invoice, payment.currency);
 
         return {
           ...item,
@@ -428,11 +446,7 @@ const ManualPaymentModals = ({
 
         const payment = item.payments[0];
 
-        const amount = convertCurrency(
-          Number(invoice.remaining_amount),
-          invoice.currency_code,
-          payment.currency,
-        );
+        const amount = getDueIn(invoice, payment.currency);
 
         return {
           ...item,
@@ -459,11 +473,7 @@ const ManualPaymentModals = ({
         if (!current) return item;
 
         // Convert invoice remaining balance to USD base
-        let remainingUSD = convertCurrency(
-          Number(invoice.remaining_amount),
-          invoice.currency_code,
-          USD_Code,
-        );
+        let remainingUSD = getDueIn(invoice, USD_Code);
 
         // Subtract already entered payments
         payments.forEach((payment, index) => {
@@ -530,11 +540,7 @@ const ManualPaymentModals = ({
         totalUSD += convertCurrency(amount, payment.currency, USD_Code);
       }
 
-      const invoiceUSD = convertCurrency(
-        Number(invoice.remaining_amount),
-        invoice.currency_code,
-        USD_Code,
-      );
+      const invoiceUSD = getDueIn(invoice, USD_Code);
 
       if (
         totalUSD >
@@ -787,6 +793,11 @@ const ManualPaymentModals = ({
 
                     <h5>{previewData.cash_used_usd ?? 0}$</h5>
                   </div>
+
+                  <div className="summary-card">
+                    <small className="text-muted">VAT Paid</small>
+                    <h5>{previewData.vat_used_usd ?? 0}$</h5>
+                  </div>
                 </div>
               </div>
 
@@ -845,26 +856,27 @@ const ManualPaymentModals = ({
                       <td>#{item.transaction_header_code}</td>
 
                       <td>
-                        {item.currency && (
-                          <small className="text-muted">
-                            {item.allocated_amount} {item.currency}
+                        <div>{item.allocated_usd}$ total</div>
+                        {item.base_applied_usd !== undefined && (
+                          <small className="text-muted d-block">
+                            Base {item.base_applied_usd}$
                           </small>
                         )}
-
-                        {item.allocated_usd !== undefined && (
-                          <div>{item.allocated_usd}$</div>
+                        {(item.vat_applied_usd ?? 0) > 0 && (
+                          <small className="text-muted d-block">
+                            VAT {item.vat_applied_usd}$
+                          </small>
                         )}
                       </td>
 
                       <td>
-                        {item.currency && (
-                          <small className="text-muted">
-                            {item.remaining_after_payment} {item.currency}
+                        <small className="text-muted d-block">
+                          Base {item.remaining_after_payment_usd ?? 0}$
+                        </small>
+                        {(item.vat_remaining_after_payment_usd ?? 0) > 0 && (
+                          <small className="text-muted d-block">
+                            VAT {item.vat_remaining_after_payment_usd}$
                           </small>
-                        )}
-
-                        {item.remaining_after_payment_usd !== undefined && (
-                          <div>{item.remaining_after_payment_usd} $</div>
                         )}
                       </td>
                     </tr>

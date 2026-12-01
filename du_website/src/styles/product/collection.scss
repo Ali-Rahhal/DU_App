@@ -380,7 +380,7 @@
 
   .payment-breakdown {
     display: grid;
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(3, 1fr);
     gap: 14px;
 
     .summary-card {
@@ -539,7 +539,7 @@
     }
 
     .payment-breakdown {
-      grid-template-columns: repeat(2, 1fr);
+      grid-template-columns: repeat(3, 1fr);
       gap: 8px;
 
       .summary-card {
@@ -712,7 +712,7 @@
 
   .payment-breakdown {
     display: grid;
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(3, 1fr);
 
     gap: 14px;
 
@@ -888,7 +888,7 @@
     }
 
     .payment-breakdown {
-      grid-template-columns: repeat(2, 1fr);
+      grid-template-columns: repeat(3, 1fr);
       gap: 8px;
 
       .summary-card {

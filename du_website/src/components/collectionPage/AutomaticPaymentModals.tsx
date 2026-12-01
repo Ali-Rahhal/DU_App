@@ -24,6 +24,10 @@ interface Allocation {
   remaining_after_payment_usd?: number;
 
   currency?: string;
+
+  base_applied_usd?: number;
+  vat_applied_usd?: number;
+  vat_remaining_after_payment_usd?: number;
 }
 
 interface PreviewResult {
@@ -32,6 +36,8 @@ interface PreviewResult {
   used_usd?: number;
 
   unused_usd?: number;
+
+  vat_used_usd?: number;
 
   credit_used_usd?: number;
 
@@ -92,24 +98,24 @@ const AutomaticPaymentModals = ({
   if (companyId === "SADCO") {
     AVAILABLE_CURRENCIES = [
       {
-        value: "MOH_USD",
-        label: "USD ($)",
-      },
-
-      {
-        value: "MOH_LBP",
-        label: "LBP (L.L)",
-      },
-    ];
-  } else {
-    AVAILABLE_CURRENCIES = [
-      {
         value: "2",
         label: "USD ($)",
       },
 
       {
         value: "1",
+        label: "LBP (L.L)",
+      },
+    ];
+  } else {
+    AVAILABLE_CURRENCIES = [
+      {
+        value: "MOH_USD",
+        label: "USD ($)",
+      },
+
+      {
+        value: "MOH_LBP",
         label: "LBP (L.L)",
       },
     ];
@@ -426,6 +432,11 @@ const AutomaticPaymentModals = ({
 
                     <h5>{previewData.cash_used_usd ?? 0}$</h5>
                   </div>
+
+                  <div className="summary-card">
+                    <small className="text-muted">VAT Paid</small>
+                    <h5>{previewData.vat_used_usd ?? 0}$</h5>
+                  </div>
                 </div>
               </div>
 
@@ -484,23 +495,28 @@ const AutomaticPaymentModals = ({
                       <td>#{item.transaction_header_code}</td>
 
                       <td>
-                        {item.currency && (
-                          <small className="text-muted">
-                            {item.allocated_amount} {item.currency}
+                        <div>{item.allocated_usd}$ total</div>
+                        {item.base_applied_usd !== undefined && (
+                          <small className="text-muted d-block">
+                            Base {item.base_applied_usd}$
                           </small>
                         )}
-
-                        <div>{item.allocated_usd}$</div>
+                        {(item.vat_applied_usd ?? 0) > 0 && (
+                          <small className="text-muted d-block">
+                            VAT {item.vat_applied_usd}$
+                          </small>
+                        )}
                       </td>
 
                       <td>
-                        {item.currency && (
-                          <small className="text-muted">
-                            {item.remaining_after_payment} {item.currency}
+                        <small className="text-muted d-block">
+                          Base {item.remaining_after_payment_usd ?? 0}$
+                        </small>
+                        {(item.vat_remaining_after_payment_usd ?? 0) > 0 && (
+                          <small className="text-muted d-block">
+                            VAT {item.vat_remaining_after_payment_usd}$
                           </small>
                         )}
-
-                        <div>{item.remaining_after_payment_usd}$</div>
                       </td>
                     </tr>
                   ))}

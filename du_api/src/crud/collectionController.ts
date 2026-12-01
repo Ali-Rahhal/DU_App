@@ -1,5 +1,33 @@
 import { getPrisma } from "../lib/prisma";
 
+const payableInvoiceWhere = (
+  clientCode: string,
+  companyId: string,
+  search = "",
+) => ({
+  client_code: clientCode,
+  is_active: true,
+
+  ...(companyId === "SADCO"
+    ? { invoice_type_id: { in: [1] } }
+    : { invoice_type_id: { notIn: [30] } }),
+
+  // base or VAT still due
+  OR: [{ remaining_amount: { gt: 0 } }, { vat_remaining_amount: { gt: 0 } }],
+
+  ...(search && {
+    transaction_header_code: { contains: search },
+  }),
+});
+
+// USD value of a positive amount, 0 otherwise
+const usdDue = (amount: number, ratio: number) =>
+  amount > 0 ? amount / ratio : 0;
+
+// Treat tiny leftovers as fully paid
+const dropDust = (amount: number, dead: number) =>
+  amount <= dead ? 0 : amount;
+
 const getPendingOpenInvoices = async (
   userId: number,
   companyId: string,
@@ -32,31 +60,7 @@ const getPendingOpenInvoices = async (
     currencies.map((x) => [x.currency_code, x.symbol]),
   );
 
-  const whereCondition = {
-    client_code: user.code,
-
-    is_active: true,
-
-    ...(companyId !== "SADCO" && {
-      invoice_type_id: {
-        in: [7],
-      },
-    }),
-
-    ...(companyId === "SADCO" && {
-      invoice_type_id: {
-        in: [1, 2],
-      },
-    }),
-
-    remaining_amount: {
-      not: 0,
-    },
-
-    ...(search && {
-      transaction_header_code: search ? search : undefined,
-    }),
-  };
+  const whereCondition = payableInvoiceWhere(user.code, companyId, search);
 
   const [total, invoices] = await Promise.all([
     prisma.open_invoice.count({
@@ -504,27 +508,7 @@ const fifoPreviewController = async (
   */
 
   const invoices = await prisma.open_invoice.findMany({
-    where: {
-      client_code: user.code,
-
-      is_active: true,
-
-      ...(companyId !== "SADCO" && {
-        invoice_type_id: {
-          notIn: [30],
-        },
-      }),
-
-      ...(companyId === "SADCO" && {
-        invoice_type_id: {
-          in: [1],
-        },
-      }),
-
-      remaining_amount: {
-        gt: 0,
-      },
-    },
+    where: payableInvoiceWhere(user.code, companyId),
 
     orderBy: {
       invoice_date: "asc",
@@ -536,8 +520,10 @@ const fifoPreviewController = async (
       transaction_header_code: true,
 
       remaining_amount: true,
-
       currency_code: true,
+
+      vat_remaining_amount: true,
+      vat_currency_code: true,
 
       invoice_date: true,
     },
@@ -556,6 +542,8 @@ const fifoPreviewController = async (
   let usedCreditUSD = 0;
 
   let usedCashUSD = 0;
+
+  let totalVatAppliedUSD = 0;
 
   /*
   =====================================================
@@ -578,9 +566,18 @@ const fifoPreviewController = async (
       break;
     }
 
-    let invoiceRemainingUSD =
-      Number(invoice.remaining_amount) /
-      currencyRatioMap[invoice.currency_code];
+    const baseRatio = currencyRatioMap[invoice.currency_code];
+    const vatCode = invoice.vat_currency_code ?? invoice.currency_code;
+    const vatRatio = currencyRatioMap[vatCode] ?? 1;
+
+    const baseDueUSD = usdDue(Number(invoice.remaining_amount), baseRatio);
+    const vatDueUSD = usdDue(
+      Number(invoice.vat_remaining_amount ?? 0),
+      vatRatio,
+    );
+
+    // Credit and cash draw from base + VAT together
+    let invoiceRemainingUSD = baseDueUSD + vatDueUSD;
 
     if (invoiceRemainingUSD <= 0) {
       continue;
@@ -686,42 +683,55 @@ const fifoPreviewController = async (
     -----------------------------------------------------
     */
 
-    const invoiceRatio = currencyRatioMap[invoice.currency_code];
-
     const totalUsedUSD = invoiceCreditUsedUSD + invoiceCashUsedUSD;
-
-    const remainingUSD = Math.max(0, invoiceRemainingUSD);
-
-    const remainingOriginal = remainingUSD * invoiceRatio;
-
-    const deadAmount = currencyDeadMap[invoice.currency_code] ?? 0;
-
-    const finalRemaining =
-      remainingOriginal <= deadAmount ? 0 : remainingOriginal;
 
     if (totalUsedUSD <= 0) {
       continue;
     }
 
+    // Base first, remainder goes to VAT
+    const baseAppliedUSD = Math.min(baseDueUSD, totalUsedUSD);
+    const vatAppliedUSD = totalUsedUSD - baseAppliedUSD;
+
+    totalVatAppliedUSD += vatAppliedUSD;
+
+    const baseRemainingFinal = dropDust(
+      Math.max(0, baseDueUSD - baseAppliedUSD) * baseRatio,
+      currencyDeadMap[invoice.currency_code] ?? 0,
+    );
+
+    const vatRemainingFinal =
+      vatDueUSD > 0
+        ? dropDust(
+            Math.max(0, vatDueUSD - vatAppliedUSD) * vatRatio,
+            currencyDeadMap[vatCode] ?? 0,
+          )
+        : 0;
+
     allocations.push({
       open_invoice_id: invoice.open_invoice_id,
-
       transaction_header_code: invoice.transaction_header_code,
 
       currency: currencySymbolMap[invoice.currency_code],
+      vat_currency: currencySymbolMap[vatCode],
 
       credit_used_usd: Number(invoiceCreditUsedUSD.toFixed(2)),
-
       cash_used_usd: Number(invoiceCashUsedUSD.toFixed(2)),
 
       allocated_usd: Number(totalUsedUSD.toFixed(2)),
+      allocated_amount: Number((totalUsedUSD * baseRatio).toFixed(2)),
 
-      allocated_amount: Number((totalUsedUSD * invoiceRatio).toFixed(2)),
+      base_applied_usd: Number(baseAppliedUSD.toFixed(2)),
+      vat_applied_usd: Number(vatAppliedUSD.toFixed(2)),
 
-      remaining_after_payment: Number(finalRemaining.toFixed(2)),
-
+      remaining_after_payment: Number(baseRemainingFinal.toFixed(2)),
       remaining_after_payment_usd: Number(
-        (finalRemaining / invoiceRatio).toFixed(2),
+        (baseRemainingFinal / baseRatio).toFixed(2),
+      ),
+
+      vat_remaining_after_payment: Number(vatRemainingFinal.toFixed(2)),
+      vat_remaining_after_payment_usd: Number(
+        (vatRemainingFinal / vatRatio).toFixed(2),
       ),
     });
   }
@@ -796,6 +806,8 @@ CASH USAGE SUMMARY (PROPORTIONAL)
     cash_used_usd: Number(usedCashUSD.toFixed(2)),
 
     used_usd: Number((usedCreditUSD + usedCashUSD).toFixed(2)),
+
+    vat_used_usd: Number(totalVatAppliedUSD.toFixed(2)),
 
     /*
       Remaining customer balance
@@ -907,23 +919,9 @@ const manualPreviewController = async (
 
   const dbInvoices = await prisma.open_invoice.findMany({
     where: {
-      client_code: user.code,
+      ...payableInvoiceWhere(user.code, companyId),
       open_invoice_id: {
         in: invoiceIds,
-      },
-      is_active: true,
-      ...(companyId !== "SADCO" && {
-        invoice_type_id: {
-          notIn: [30],
-        },
-      }),
-      ...(companyId === "SADCO" && {
-        invoice_type_id: {
-          in: [1],
-        },
-      }),
-      remaining_amount: {
-        gt: 0,
       },
     },
     select: {
@@ -931,6 +929,8 @@ const manualPreviewController = async (
       transaction_header_code: true,
       remaining_amount: true,
       currency_code: true,
+      vat_remaining_amount: true,
+      vat_currency_code: true,
     },
     orderBy: {
       invoice_date: "asc",
@@ -1095,6 +1095,7 @@ const manualPreviewController = async (
 
   let totalUsedCashUSD = 0;
   let totalUsedCreditUSD = 0;
+  let totalVatAppliedUSD = 0;
 
   /*
   =====================================================
@@ -1125,7 +1126,16 @@ const manualPreviewController = async (
     -----------------------------------------------------
     */
 
-    let invoiceRemainingUSD = Number(invoice.remaining_amount) / invoiceRatio;
+    const vatCode = invoice.vat_currency_code ?? invoice.currency_code;
+    const vatRatio = currencyRatioMap[vatCode] ?? 1;
+
+    const baseDueUSD = usdDue(Number(invoice.remaining_amount), invoiceRatio);
+    const vatDueUSD = usdDue(
+      Number(invoice.vat_remaining_amount ?? 0),
+      vatRatio,
+    );
+
+    let invoiceRemainingUSD = baseDueUSD + vatDueUSD;
 
     const invoicePaymentsUSD = selectedInvoice.payments.reduce(
       (sum, payment) => {
@@ -1245,7 +1255,8 @@ const manualPreviewController = async (
 
     if (
       totalAppliedUSD >
-      Number(invoice.remaining_amount) / invoiceRatio +
+      baseDueUSD +
+        vatDueUSD +
         currencyDeadMap[invoice.currency_code] / invoiceRatio
     ) {
       throw new Error(
@@ -1259,34 +1270,48 @@ const manualPreviewController = async (
     -----------------------------------------------------
     */
 
-    const remainingUSD = Math.max(0, invoiceRemainingUSD);
+    const baseAppliedUSD = Math.min(baseDueUSD, totalAppliedUSD);
+    const vatAppliedUSD = totalAppliedUSD - baseAppliedUSD;
 
-    const remainingOriginal = remainingUSD * invoiceRatio;
+    totalVatAppliedUSD += vatAppliedUSD;
 
-    const deadAmount = currencyDeadMap[invoice.currency_code] ?? 0;
+    const baseRemainingFinal = dropDust(
+      Math.max(0, baseDueUSD - baseAppliedUSD) * invoiceRatio,
+      currencyDeadMap[invoice.currency_code] ?? 0,
+    );
 
-    const finalRemaining =
-      remainingOriginal <= deadAmount ? 0 : remainingOriginal;
+    const vatRemainingFinal =
+      vatDueUSD > 0
+        ? dropDust(
+            Math.max(0, vatDueUSD - vatAppliedUSD) * vatRatio,
+            currencyDeadMap[vatCode] ?? 0,
+          )
+        : 0;
 
     allocations.push({
       open_invoice_id: invoice.open_invoice_id,
-
       transaction_header_code: invoice.transaction_header_code,
 
       currency: currencySymbolMap[invoice.currency_code],
+      vat_currency: currencySymbolMap[vatCode],
 
       cash_used_usd: Number(cashAppliedUSD.toFixed(2)),
-
       credit_used_usd: Number(creditAppliedUSD.toFixed(2)),
 
       allocated_amount: Number((totalAppliedUSD * invoiceRatio).toFixed(2)),
-
       allocated_usd: Number(totalAppliedUSD.toFixed(2)),
 
-      remaining_after_payment: Number(finalRemaining.toFixed(2)),
+      base_applied_usd: Number(baseAppliedUSD.toFixed(2)),
+      vat_applied_usd: Number(vatAppliedUSD.toFixed(2)),
 
+      remaining_after_payment: Number(baseRemainingFinal.toFixed(2)),
       remaining_after_payment_usd: Number(
-        (finalRemaining / invoiceRatio).toFixed(2),
+        (baseRemainingFinal / invoiceRatio).toFixed(2),
+      ),
+
+      vat_remaining_after_payment: Number(vatRemainingFinal.toFixed(2)),
+      vat_remaining_after_payment_usd: Number(
+        (vatRemainingFinal / vatRatio).toFixed(2),
       ),
     });
   }
@@ -1338,6 +1363,8 @@ const manualPreviewController = async (
     credit_used_usd: Number(totalUsedCreditUSD.toFixed(2)),
 
     used_usd: Number((totalUsedCashUSD + totalUsedCreditUSD).toFixed(2)),
+
+    vat_used_usd: Number(totalVatAppliedUSD.toFixed(2)),
 
     unused_usd: Number(remainingCreditUSD.toFixed(2)),
 

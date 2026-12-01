@@ -76,7 +76,8 @@ const OpenInvoiceList = ({
                 companyId !== "SADCO"
                   ? invoice.invoice_type_id !== "30"
                   : invoice.invoice_type_id === "1" &&
-                    invoice.remaining_amount > 0;
+                    (invoice.remaining_amount > 0 ||
+                      invoice.vat_remaining_amount > 0);
 
               return (
                 <tr
@@ -148,7 +149,9 @@ const OpenInvoiceList = ({
           const isSelectable =
             companyId !== "SADCO"
               ? invoice.invoice_type_id !== "30"
-              : invoice.invoice_type_id === "1" && invoice.remaining_amount > 0;
+              : invoice.invoice_type_id === "1" &&
+                (invoice.remaining_amount > 0 ||
+                  invoice.vat_remaining_amount > 0);
 
           return (
             <Card

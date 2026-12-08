@@ -90,6 +90,26 @@
     "back": "Back",
     "sending": "Sending...",
     "submit_request": "Submit Request",
+    "forgot_password?": "Forgot Password?",
+    "forgot_password": {
+      "title": "Forgot password",
+      "title_verify": "Enter the code",
+      "title_reset": "Set a new password",
+      "subtitle_request": "Enter your pharmacy license number. We'll email a verification code to the address on your account.",
+      "subtitle_verify": "Enter the 6-digit code sent to the email on file. It expires in 10 minutes.",
+      "subtitle_reset": "Choose a new password with at least 8 characters.",
+      "send_code": "Send code",
+      "verify_code": "Verify code",
+      "update_password": "Update password",
+      "new_password": "New password",
+      "confirm_password": "Confirm password",
+      "back_to_sign_in": "Back to sign in",
+      "please_wait": "Please wait",
+      "resend_in": "Resend code in 60s",
+      "code_sent_toast": "If the account exists, a code was sent to its email.",
+      "password_updated_toast": "Password updated. You can sign in now.",
+      "code_expires_note": "It expires in 10 minutes."
+    },
     "errors": {
       "moh_number_required": "Please enter your MOH number",
       "moh_number_invalid": "Pharmacy license number must have the format XXXXXX or XXX",
@@ -110,7 +130,19 @@
       "location_permission_denied": "Location permission was denied",
       "location_unavailable": "Location information is unavailable",
       "location_timeout": "Location request timed out",
-      "location_failed": "Failed to get your location"
+      "location_failed": "Failed to get your location",
+      "moh_number_valid": "Enter a valid pharmacy license number (3 or 6 digits)",
+      "verification_code_invalid": "Enter the 6-digit code",
+      "password_too_short": "Password must be at least 8 characters",
+      "password_min_length": "Password must be at least 8 characters long.",
+      "password_max_length": "Password must not exceed 128 characters.",
+      "password_uppercase_required": "Password must contain at least one uppercase letter.",
+      "password_lowercase_required": "Password must contain at least one lowercase letter.",
+      "password_number_required": "Password must contain at least one number.",
+      "passwords_do_not_match": "Passwords do not match",
+      "something_went_wrong": "Something went wrong",
+      "invalid_verification_code": "Invalid verification code",
+      "could_not_update_password": "Could not update password"
     }
   },
   "create_password": {

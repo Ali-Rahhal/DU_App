@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+import { Context, Hono } from "hono";
 import {
   createPassword,
   login,
@@ -8,6 +8,12 @@ import {
 import { getUserId } from "../../lib/utils";
 import { serialize } from "hono/utils/cookie";
 import { getPrisma } from "../../lib/prisma";
+import { getCookie } from "hono/cookie";
+import {
+  requestPasswordReset,
+  resetPassword,
+  verifyPasswordResetCode,
+} from "../../crud/passwordResetController";
 const router = new Hono();
 
 router.post(`/login`, async (c) => {
@@ -167,53 +173,25 @@ router.get("/companies/status", async (c) => {
   return c.json({ result: statusMap }, 200);
 });
 
-// router.post(`/send_reset_email`, async (c) => {
-//   try {
-//     const body = await c.req.json();
+const safe =
+  (handler: (c: Context, companyId: string) => Promise<Response>) =>
+  async (c: Context) => {
+    try {
+      const companyId = String(
+        c.get("companyId") ?? process.env.DEFAULT_COMPANY ?? "",
+      );
+      return await handler(c, companyId);
+    } catch (e) {
+      console.error("Password reset failed:", e);
+      return c.json(
+        { message: "Something went wrong. Try again later.", result: null },
+        500,
+      );
+    }
+  };
 
-//     const email = body["email"];
-
-//     if (!email) throw new Error("email or code not provided");
-//     const result = await forgotPassword(email, c);
-//     return result;
-//   } catch (e) {
-//     return c.json({ message: e.message, result: null }, 400);
-//   }
-// });
-
-// router.post(`/validate_reset_code`, async (c) => {
-//   try {
-//     const body = await c.req.json();
-
-//     const key = body["key"];
-
-//     if (!key) throw new Error("code not provided");
-//     const result = await validateResetCode(key, c);
-//     return result;
-//   } catch (e) {
-//     return c.json({ message: e.message, result: null }, 400);
-//   }
-// });
-// router.post(`/change_password_forgot`, async (c) => {
-//   try {
-//     const body = await c.req.json();
-
-//     const newPassword = body["new_password"];
-//     const confirmedPassword = body["confirmed_password"];
-//     const key = body["key"];
-
-//     if (!newPassword || !confirmedPassword || !key)
-//       throw new Error("email or code not provided");
-//     const result = await changePasswordReset(
-//       newPassword,
-//       confirmedPassword,
-//       key,
-//       c
-//     );
-//     return result;
-//   } catch (e) {
-//     return c.json({ message: e.message, result: null }, 401);
-//   }
-// });
+router.post("/password/forgot", safe(requestPasswordReset));
+router.post("/password/verify-code", safe(verifyPasswordResetCode));
+router.post("/password/reset", safe(resetPassword));
 
 export default router;

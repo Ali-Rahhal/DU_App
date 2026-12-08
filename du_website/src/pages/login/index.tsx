@@ -16,6 +16,7 @@ import { Companies, CompanyId } from "@/utils/config_companies";
 import ChangeLangDropdown from "@/components/common/ChangeLangDropdown";
 import InstallPWAButton from "@/components/common/InstalPWAButton";
 import { getCompanyStatus, getLicensedCompanies } from "@/utils/apiCalls";
+import ForgotPasswordForm from "@/components/login/ForgotPasswordForm";
 
 // Temporarily disabled: set to true to bring back the company selection step
 const SHOW_COMPANY_SELECTION = false;
@@ -46,6 +47,13 @@ export default function LoginPage() {
   const [companyStatus, setCompanyStatus] = useState<Record<string, boolean>>(
     {},
   );
+
+  const [forgotOpen, setForgotOpen] = useState(false);
+
+  const closeForgot = (mohFromForm: string) => {
+    setMohNumber(mohFromForm);
+    setForgotOpen(false);
+  };
 
   const router = useRouter();
   const t = useTranslations("login_register");
@@ -274,6 +282,11 @@ export default function LoginPage() {
               )}
             </div>
           </>
+        ) : forgotOpen ? (
+          <ForgotPasswordForm
+            initialMohNumber={mohNumber}
+            onBack={closeForgot}
+          />
         ) : (
           <>
             {/* ==================================================
@@ -373,6 +386,17 @@ export default function LoginPage() {
                   <small className="login-field-error">{errors.password}</small>
                 )}
               </div>
+
+              {/* forgot pass */}
+              <button
+                type="button"
+                className="login-forgot-button"
+                disabled={loading || redirecting}
+                onClick={() => setForgotOpen(true)}
+              >
+                <i className="ti ti-lock" />
+                <span>{t("forgot_password?")}</span>
+              </button>
 
               {/* Login */}
               <button

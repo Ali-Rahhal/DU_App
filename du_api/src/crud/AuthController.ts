@@ -2,7 +2,6 @@ import { getPrisma } from "../lib/prisma";
 import { createHash, randomInt } from "crypto";
 import { Context } from "hono";
 import * as jwt from "jsonwebtoken";
-import { transporter } from "../lib/utils";
 import * as crypto from "crypto";
 import { serialize } from "hono/utils/cookie";
 import { ROLES } from "../lib/constants";
@@ -473,26 +472,23 @@ const login = async (
 
   let client = null;
   if (companyId === "SADCO") {
-    client = await prisma.client.findFirst({
-      where: {
-        nfc_code: moh_number,
-      },
-      select: {
-        client_code: true,
-        web_status_id: true,
-      },
-    });
+    client = await prisma.$queryRaw`
+    SELECT TOP 1
+      client_code,
+      web_status_id
+    FROM dbo.client
+    WHERE nfc_code = ${moh_number}
+  `;
   } else {
-    client = await prisma.client.findFirst({
-      where: {
-        moh_number: moh_number,
-      },
-      select: {
-        client_code: true,
-        web_status_id: true,
-      },
-    });
+    client = await prisma.$queryRaw`
+    SELECT TOP 1
+      client_code,
+      web_status_id
+    FROM dbo.client
+    WHERE moh_number = ${moh_number}
+  `;
   }
+  client = client ? client[0] : null;
 
   if (!client) {
     return c.json({ message: "Client not found", result: null }, 401);
@@ -639,208 +635,6 @@ const login = async (
   );
 };
 
-const forgotPassword = async (email: string, c: Context, companyId: string) => {
-  const prisma = getPrisma(companyId);
-  //get user
-  const user = await prisma.web_accounts.findFirst({
-    where: {
-      code: email,
-    },
-    select: {
-      id: true,
-      code: true,
-    },
-  });
-  if (!user) {
-    throw new Error("User Not Found");
-  }
-  //get verification code created_at
-  const reset = await prisma.reset_codes.findFirst({
-    where: {
-      account_id: user?.id,
-    },
-    select: {
-      created_at: true,
-    },
-  });
-  if (reset?.created_at) {
-    const secDiff = Math.floor(
-      (new Date().getTime() - reset?.created_at.getTime()) / 1000,
-    );
-
-    if (secDiff < 60) {
-      throw new Error(`Please Wait ${60 - secDiff} seconds `);
-    }
-  }
-  let newCode = crypto.randomBytes(8).toString("hex");
-  //generate 5 digits code
-  // let newCode = Math.floor(10000 + Math.random() * 90000).toString();
-  while (true) {
-    const check = await prisma.reset_codes.findFirst({
-      where: {
-        secret_code: newCode,
-      },
-    });
-    if (!check) {
-      break;
-    }
-    newCode = Math.floor(10000 + Math.random() * 90000).toString();
-  }
-
-  const result = await prisma.reset_codes.upsert({
-    where: {
-      account_id: user?.id,
-    },
-    update: {
-      secret_code: newCode,
-      created_at: new Date(),
-    },
-    create: {
-      secret_code: newCode,
-      account_id: user?.id,
-      created_at: new Date(),
-    },
-  });
-  if (!result) {
-    throw new Error("Error Creating Reset Code");
-  }
-  // send email
-  // transporter
-  //   .sendMail({
-  //     from: process.env.EMAIL_FROM,
-  //     to: user.email as string,
-  //     subject: "Password Reset",
-  //     text: `Hi there!
-  //     You have requested a password reset. Please use the code below to reset your password
-  //     ${result.secret_code}
-  //     Regards,
-  //     BGROUP Online Store
-  //     `,
-  //     html: `
-  //   <div style="color:#000;background:#fff;padding:1.8rem;">
-  //   <img src="https://bgroup.store/images/main_logo.png" style="width:64px;" />
-
-  //   <h1 style="color:#fff">Hi there!</h1>
-  //   <p>You have requested a password reset. Please use this Link to Reset Your Password</p>
-  //   <a href="${process.env.BASE_URL}/forgot_password?key=${result.secret_code}">Reset Password</a>
-  //   <p>Regards,</p>
-  //   <p><b>BGROUP</b> Online Store</p>
-  //   </div>`,
-  //   })
-  //   .then((r) => {
-  //     console.log("Email Sent to " + user.email);
-  //   })
-  //   .catch((err) => {
-  //     console.log(err);
-  //   });
-  return c.json(
-    {
-      message: "Reset Code Sent",
-      result: [],
-    },
-    200,
-  );
-};
-const validateResetCode = async (
-  key: string,
-  c: Context,
-  companyId: string,
-) => {
-  const prisma = getPrisma(companyId);
-  //get user
-
-  //get verification code created_at
-  const reset = await prisma.reset_codes.findFirst({
-    where: {
-      secret_code: key,
-    },
-    select: {
-      created_at: true,
-      secret_code: true,
-      account_id: true,
-    },
-  });
-  if (!reset) {
-    throw new Error("Reset Code Not Found");
-  }
-  if (reset?.created_at) {
-    const secDiff = Math.floor(
-      (new Date().getTime() - reset?.created_at.getTime()) / 1000,
-    );
-
-    if (secDiff > 60 * 60 * 24) {
-      throw new Error(`Reset Code Expired`);
-    }
-  }
-  return c.json({ message: "Reset Code Valid", result: [] }, 200);
-};
-const changePasswordReset = async (
-  newPassword: string,
-  confitrmedPassword: string,
-  key: string,
-  c: Context,
-  companyId: string,
-) => {
-  const prisma = getPrisma(companyId);
-  if (newPassword !== confitrmedPassword) {
-    throw new Error("Password Not Matched");
-  }
-  //get user
-
-  //get verification code created_at
-  const reset = await prisma.reset_codes.findFirst({
-    where: {
-      secret_code: key,
-    },
-    select: {
-      created_at: true,
-      secret_code: true,
-      account_id: true,
-    },
-  });
-  if (!reset) {
-    throw new Error("Reset Code Not Found");
-  }
-  if (reset?.created_at) {
-    const secDiff = Math.floor(
-      (new Date().getTime() - reset?.created_at.getTime()) / 1000,
-    );
-
-    if (secDiff > 60 * 60 * 24) {
-      throw new Error(`Reset Code Expired`);
-    }
-  }
-  if (newPassword !== confitrmedPassword) {
-    throw new Error("Password Not Matched");
-  }
-  if (newPassword.length < 8) {
-    throw new Error("Password must be at least 8 characters");
-  }
-  const sha256 = createHash("sha256");
-  sha256.update(newPassword, "utf8"); //utf8 here
-  const encryptedPass = sha256.digest("base64");
-
-  //update user
-  const result = await prisma.web_accounts.update({
-    where: {
-      id: reset.account_id,
-    },
-    data: {
-      password: encryptedPass,
-    },
-  });
-  if (!result) {
-    throw new Error("Error Updating User");
-  }
-  const deleteCode = await prisma.reset_codes.delete({
-    where: {
-      secret_code: key,
-    },
-  });
-
-  // res.status(200).send({ message: "Email Verified", result: result });
-  return c.json({ message: "Password Changed", result: result }, 200);
-};
 const getUserDetails = async (id: number, companyId: string) => {
   const prisma = getPrisma(companyId);
 
@@ -1238,11 +1032,6 @@ export {
   verifyRegistrationCode,
   createPassword,
   login,
-  // sendVerify,
-  // verifyEmail,
-  forgotPassword,
-  changePasswordReset,
-  validateResetCode,
   getUserDetails,
   updateUserDetails,
   changePassword,

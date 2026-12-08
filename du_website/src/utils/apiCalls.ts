@@ -161,25 +161,6 @@ const validateAuth = async (cookie?: string) => {
 //   });
 // };
 
-const forgotPassword = async (email: string): Promise<AxiosResponse> => {
-  return await axios.post(publicApi + "/send_reset_email", {
-    email,
-  });
-};
-
-const validateResetCode = async (key: string): Promise<AxiosResponse> => {
-  return await axios.post(publicApi + "/validate_reset_code", {
-    key,
-  });
-};
-
-// const verifyEmail = async (email: string, key: string): Promise<any> => {
-//   return await axios.post(publicApi + "/verify_email", {
-//     email,
-//     key,
-//   });
-// };
-
 const getUserDetails = async (): Promise<AxiosResponse> => {
   return await axios.get(privateApi + "/user_details", {
     withCredentials: true,
@@ -209,15 +190,6 @@ const updateUserDetails = async ({
   );
 };
 
-// const changePasswordReset = async (
-//   key: string,
-//   password: string
-// ): Promise<AxiosResponse> => {
-//   return await axios.post(publicApi + "/change_password", {
-//     key,
-//     password,
-//   });
-// };
 const changePassword = async (
   old_password: string,
   new_password: string,
@@ -233,6 +205,31 @@ const changePassword = async (
     { withCredentials: true },
   );
 };
+
+const requestPasswordReset = async (moh_number: string) =>
+  axios.post(
+    publicApi + "/password/forgot",
+    { moh_number },
+    { withCredentials: true },
+  );
+
+const verifyPasswordResetCode = async (moh_number: string, code: string) =>
+  axios.post(
+    publicApi + "/password/verify-code",
+    { moh_number, code },
+    { withCredentials: true },
+  );
+
+const resetPassword = async (
+  reset_token: string,
+  new_password: string,
+  confirm_password: string,
+) =>
+  axios.post(
+    publicApi + "/password/reset",
+    { reset_token, new_password, confirm_password },
+    { withCredentials: true },
+  );
 
 const getCompanyStatus = async (): Promise<AxiosResponse> => {
   return await axios.get(publicApi + "/companies/status", {
@@ -1126,9 +1123,10 @@ export {
   sendRegistrationCode,
   verifyRegistrationCode,
   createPassword,
+  requestPasswordReset,
+  verifyPasswordResetCode,
+  resetPassword,
   validateAuth,
-  forgotPassword,
-  validateResetCode,
   changePassword,
   getUserDetails,
   updateUserDetails,

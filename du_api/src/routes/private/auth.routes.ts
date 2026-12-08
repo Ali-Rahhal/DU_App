@@ -74,12 +74,7 @@ router.get(`/user_details`, async (c) => {
 //     return c.json({ message: e.message, result: null }, 401);
 //   }
 // });
-// // const changePassword = async ({
-// //   userId,
-// //   oldPassword,
-// //   newPassword,
-// //   confirmedPassword,
-// // }: {
+
 router.post(`/change_password`, async (c) => {
   try {
     const companyId = String(
@@ -111,15 +106,6 @@ router.post(`/change_password`, async (c) => {
     return c.json({ message: e.message, result: null }, 401);
   }
 });
-// router.get(`/user`, async (c) => {
-//   try {
-//     const userId = await getUserId(c);
-//     const result = "";
-//     return c.json({ message: "Get user success", result: result }, 200);
-//   } catch (e) {
-//     return c.json({ message: e.message, result: null }, 401);
-//   }
-// });
 
 router.get(`/companies/get_companies`, async (c) => {
   try {

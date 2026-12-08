@@ -20,6 +20,8 @@ const ProductDetails = ({ product }: { product: Product }) => {
   const { isAuth } = useAuthStore();
 
   const [quantity, setQuantity] = useState(1);
+  const [quantityInput, setQuantityInput] = useState("1");
+
   const [price, setprice] = useState(0);
   const [discountedPrice, setDiscountedPrice] = useState(0);
   const [isFavorite, setIsFavorite] = useState(product.isFavorite);
@@ -114,12 +116,26 @@ const ProductDetails = ({ product }: { product: Product }) => {
     }
   };
 
-  const qtyChange = (product, type) => {
-    if (type === "less") {
-      setQuantity((prev) => (prev > 1 ? prev - 1 : prev));
-    } else {
-      setQuantity((prev) => prev + 1);
-    }
+  const qtyChange = (_product, type) => {
+    applyQuantity(type === "less" ? quantity - 1 : quantity + 1);
+  };
+
+  // Clamp to 1..stock and sync the visible value
+  const applyQuantity = (value: number) => {
+    const max = Math.max(stock, 1);
+    const next = Math.min(Math.max(Math.floor(value) || 1, 1), max);
+
+    setQuantity(next);
+    setQuantityInput(String(next));
+  };
+
+  const commitQuantity = () => {
+    const parsed = Number(quantityInput);
+
+    // Empty or invalid input falls back to the current quantity
+    applyQuantity(
+      quantityInput.trim() === "" || isNaN(parsed) ? quantity : parsed,
+    );
   };
 
   return (
@@ -237,7 +253,23 @@ const ProductDetails = ({ product }: { product: Product }) => {
                         −
                       </button>
 
-                      <span>{quantity}</span>
+                      <input
+                        type="number"
+                        inputMode="numeric"
+                        min={1}
+                        max={stock}
+                        className="qty-value"
+                        value={quantityInput}
+                        disabled={stock === 0}
+                        onChange={(e) => setQuantityInput(e.target.value)}
+                        onBlur={commitQuantity}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.currentTarget.blur();
+                          }
+                        }}
+                        aria-label="Quantity"
+                      />
 
                       <button
                         type="button"

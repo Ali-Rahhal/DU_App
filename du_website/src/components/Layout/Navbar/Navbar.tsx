@@ -506,14 +506,14 @@ function Navbar({
                 icon={<Sparkles size={19} />}
                 label={t("ai_proposal.title")}
                 onClick={closeSidebar}
-              />
+              />*/}
 
               <SidebarLink
                 href="/collection"
                 icon={<Receipt size={19} />}
                 label="Collection"
                 onClick={closeSidebar}
-              /> */}
+              />
             </>
           )}
         </nav>

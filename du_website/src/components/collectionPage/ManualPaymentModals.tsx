@@ -733,11 +733,13 @@ const ManualPaymentModals = ({
         showPaymentMethodModal={showPaymentMethod}
         onHidePaymentMethodModal={() => {
           setShowPaymentMethod(false);
-
           setShowManualPreview(true);
         }}
         cashUsage={previewData?.cash_usage ?? []}
-        onCheckout={() => onCheckout()}
+        onCheckout={() => {
+          setShowPaymentMethod(false);
+          onCheckout();
+        }}
       />
 
       {/* MANUAL PREVIEW MODAL */}

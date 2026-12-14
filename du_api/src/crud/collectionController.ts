@@ -1,4 +1,7 @@
+import { randomUUID } from "crypto";
 import { getPrisma } from "../lib/prisma";
+import { settleIntent } from "../lib/whishPoller";
+import { createWhishPayment } from "../lib/whish";
 
 const payableInvoiceWhere = (
   clientCode: string,
@@ -27,6 +30,27 @@ const usdDue = (amount: number, ratio: number) =>
 // Treat tiny leftovers as fully paid
 const dropDust = (amount: number, dead: number) =>
   amount <= dead ? 0 : amount;
+
+// invoice/credit id -> open plan holding it
+const reservedMap = async (companyId: string, userId: number) => {
+  const prisma = getPrisma(companyId);
+  const rows = await activeBatchRows(companyId, userId, prisma);
+  const map: Record<string, { batchId: string; code: string }> = {};
+
+  for (const r of rows) {
+    const view = await loadBatchView(companyId, r);
+    if (view.complete) continue;
+
+    const ids = [
+      ...JSON.parse(r.invoice_ids_json),
+      ...JSON.parse(r.credit_ids_json),
+    ];
+    for (const id of ids) {
+      map[String(id)] = { batchId: r.id, code: r.id.slice(0, 8).toUpperCase() };
+    }
+  }
+  return map;
+};
 
 const getPendingOpenInvoices = async (
   userId: number,
@@ -62,62 +86,42 @@ const getPendingOpenInvoices = async (
 
   const whereCondition = payableInvoiceWhere(user.code, companyId, search);
 
-  const [total, invoices] = await Promise.all([
-    prisma.open_invoice.count({
-      where: whereCondition,
-    }),
-
+  const [total, invoices, reserved] = await Promise.all([
+    prisma.open_invoice.count({ where: whereCondition }),
     prisma.open_invoice.findMany({
       where: whereCondition,
-
       select: {
         open_invoice_id: true,
-
         transaction_header_code: true,
-
         invoice_type_id: true,
-
         invoice_date: true,
-
         due_date: true,
-
         invoice_amount: true,
-
         remaining_amount: true,
-
         currency_code: true,
-
         vat_invoice_amount: true,
-
         vat_remaining_amount: true,
-
         vat_currency_code: true,
       },
-
-      orderBy: {
-        invoice_date: "asc",
-      },
-
+      orderBy: { invoice_date: "asc" },
       skip,
-
       take,
     }),
+    reservedMap(companyId, userId),
   ]);
 
   const formattedInvoices = invoices.map((invoice) => ({
     ...invoice,
-
     currency_symbol:
       currencySymbolMap[invoice.currency_code] || invoice.currency_code,
-
     vat_currency_symbol:
       currencySymbolMap[invoice.vat_currency_code] || invoice.vat_currency_code,
   }));
 
   return {
     data: formattedInvoices,
-
     total,
+    reserved,
   };
 };
 const getCreditNotes = async (userId: number, companyId: string) => {
@@ -623,8 +627,13 @@ const fifoPreviewController = async (
       const existingCredit = appliedCredits.find(
         (x) => x.open_invoice_id === credit.open_invoice_id,
       );
-
-      const allocatedAmount = Number((usedUSD * credit.ratio).toFixed(2));
+      const isLBP =
+        companyId === "SADCO"
+          ? credit.currency === "1"
+          : credit.currency === "MOH_LBP";
+      const allocatedAmount = Number(
+        (usedUSD * credit.ratio).toFixed(isLBP ? 0 : 2),
+      );
 
       const allocatedUSD = Number(usedUSD.toFixed(2));
 
@@ -708,6 +717,11 @@ const fifoPreviewController = async (
           )
         : 0;
 
+    const isLBP =
+      companyId === "SADCO"
+        ? invoice.currency_code === "1"
+        : invoice.currency_code === "MOH_LBP";
+
     allocations.push({
       open_invoice_id: invoice.open_invoice_id,
       transaction_header_code: invoice.transaction_header_code,
@@ -719,17 +733,23 @@ const fifoPreviewController = async (
       cash_used_usd: Number(invoiceCashUsedUSD.toFixed(2)),
 
       allocated_usd: Number(totalUsedUSD.toFixed(2)),
-      allocated_amount: Number((totalUsedUSD * baseRatio).toFixed(2)),
+      allocated_amount: Number(
+        (totalUsedUSD * baseRatio).toFixed(isLBP ? 0 : 2),
+      ),
 
       base_applied_usd: Number(baseAppliedUSD.toFixed(2)),
       vat_applied_usd: Number(vatAppliedUSD.toFixed(2)),
 
-      remaining_after_payment: Number(baseRemainingFinal.toFixed(2)),
+      remaining_after_payment: Number(
+        baseRemainingFinal.toFixed(isLBP ? 0 : 2),
+      ),
       remaining_after_payment_usd: Number(
         (baseRemainingFinal / baseRatio).toFixed(2),
       ),
 
-      vat_remaining_after_payment: Number(vatRemainingFinal.toFixed(2)),
+      vat_remaining_after_payment: Number(
+        vatRemainingFinal.toFixed(isLBP ? 0 : 2),
+      ),
       vat_remaining_after_payment_usd: Number(
         (vatRemainingFinal / vatRatio).toFixed(2),
       ),
@@ -774,6 +794,11 @@ CASH USAGE SUMMARY (PROPORTIONAL)
 
       const usedUSD = usedCashUSD * cashShare;
 
+      const isLBP =
+        companyId === "SADCO"
+          ? cash.currency === "1"
+          : cash.currency === "MOH_LBP";
+
       return {
         currency: cash.currency,
 
@@ -781,7 +806,7 @@ CASH USAGE SUMMARY (PROPORTIONAL)
 
         used_usd: Number(usedUSD.toFixed(2)),
 
-        used_amount: Number((usedUSD * cash.ratio).toFixed(2)),
+        used_amount: Number((usedUSD * cash.ratio).toFixed(isLBP ? 0 : 2)),
       };
     })
     .filter(Boolean);
@@ -1218,7 +1243,13 @@ const manualPreviewController = async (
         (x) => x.open_invoice_id === credit.open_invoice_id,
       );
 
-      const allocatedAmount = Number((usedUSD * credit.ratio).toFixed(2));
+      const isLBP =
+        companyId === "SADCO"
+          ? credit.currency_code === "1"
+          : credit.currency_code === "MOH_LBP";
+      const allocatedAmount = Number(
+        (usedUSD * credit.ratio).toFixed(isLBP ? 0 : 2),
+      );
 
       const allocatedUSD = Number(usedUSD.toFixed(2));
 
@@ -1288,6 +1319,11 @@ const manualPreviewController = async (
           )
         : 0;
 
+    const isLBP =
+      companyId === "SADCO"
+        ? invoice.currency_code === "1"
+        : invoice.currency_code === "MOH_LBP";
+
     allocations.push({
       open_invoice_id: invoice.open_invoice_id,
       transaction_header_code: invoice.transaction_header_code,
@@ -1298,18 +1334,24 @@ const manualPreviewController = async (
       cash_used_usd: Number(cashAppliedUSD.toFixed(2)),
       credit_used_usd: Number(creditAppliedUSD.toFixed(2)),
 
-      allocated_amount: Number((totalAppliedUSD * invoiceRatio).toFixed(2)),
+      allocated_amount: Number(
+        (totalAppliedUSD * invoiceRatio).toFixed(isLBP ? 0 : 2),
+      ),
       allocated_usd: Number(totalAppliedUSD.toFixed(2)),
 
       base_applied_usd: Number(baseAppliedUSD.toFixed(2)),
       vat_applied_usd: Number(vatAppliedUSD.toFixed(2)),
 
-      remaining_after_payment: Number(baseRemainingFinal.toFixed(2)),
+      remaining_after_payment: Number(
+        baseRemainingFinal.toFixed(isLBP ? 0 : 2),
+      ),
       remaining_after_payment_usd: Number(
         (baseRemainingFinal / invoiceRatio).toFixed(2),
       ),
 
-      vat_remaining_after_payment: Number(vatRemainingFinal.toFixed(2)),
+      vat_remaining_after_payment: Number(
+        vatRemainingFinal.toFixed(isLBP ? 0 : 2),
+      ),
       vat_remaining_after_payment_usd: Number(
         (vatRemainingFinal / vatRatio).toFixed(2),
       ),
@@ -1325,6 +1367,11 @@ const manualPreviewController = async (
   const cash_usage = Object.values(paymentCurrencyUsage).map((payment) => {
     const usedUSD = Math.min(payment.usd, totalUsedCashUSD);
 
+    const isLBP =
+      companyId === "SADCO"
+        ? payment.currency === "1"
+        : payment.currency === "MOH_LBP";
+
     return {
       currency: payment.currency,
 
@@ -1332,7 +1379,7 @@ const manualPreviewController = async (
 
       used_usd: Number(usedUSD.toFixed(2)),
 
-      used_amount: Number((usedUSD * payment.ratio).toFixed(2)),
+      used_amount: Number((usedUSD * payment.ratio).toFixed(isLBP ? 0 : 2)),
     };
   });
 
@@ -1408,10 +1455,445 @@ const getCurrenciesController = async (companyId: string) => {
   }));
 };
 
+export class HttpError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+    public data?: any,
+  ) {
+    super(message);
+  }
+}
+
+type Leg = {
+  code: string; // app currency code, e.g. "1" or MOH_LBP
+  whish: "USD" | "LBP";
+  symbol: string;
+  amount: number;
+};
+
+const WHISH_CURRENCY: Record<string, "USD" | "LBP"> = {
+  "2": "USD",
+  MOH_USD: "USD",
+  "1": "LBP",
+  MOH_LBP: "LBP",
+};
+const MIN: Record<"USD" | "LBP", number> = { USD: 1, LBP: 1000 };
+
+const toWhishAmount = (whish: "USD" | "LBP", amount: number) =>
+  whish === "USD" ? amount.toFixed(2) : String(Math.round(amount));
+
+// Preview with only the given currency's payments when onlyCode is set
+function runPreview(
+  companyId: string,
+  userId: number,
+  body: any,
+  creditNotes: any[],
+  onlyCode?: string,
+) {
+  if (body.mode === "fifo") {
+    const payments = (body.payments ?? []).filter(
+      (p: any) => !onlyCode || p.currency === onlyCode,
+    );
+    return fifoPreviewController(userId, companyId, payments, creditNotes);
+  }
+
+  const invoices = (body.invoices ?? [])
+    .map((inv: any) => ({
+      ...inv,
+      payments: inv.payments.filter(
+        (p: any) => !onlyCode || p.currency === onlyCode,
+      ),
+    }))
+    .filter((inv: any) => inv.payments.length > 0);
+
+  return manualPreviewController(userId, companyId, invoices, creditNotes);
+}
+
+async function getAccountCode(companyId: string, userId: number) {
+  const [row] = await getPrisma(companyId).$queryRaw<
+    { id: number; code: string }[]
+  >`SELECT id, code FROM dbo.web_accounts WHERE id = ${userId}`;
+  if (!row) throw new HttpError(404, "Account not found");
+  return row;
+}
+
+async function loadBatchView(companyId: string, batch: any) {
+  const prisma = getPrisma(companyId);
+  const legs: Leg[] = JSON.parse(batch.legs_json);
+
+  const paid = await prisma.$queryRaw<{ leg_code: string }[]>`
+    SELECT leg_code FROM dbo.payment_intent
+    WHERE batch_id = ${batch.id} AND status = 'paid'
+  `;
+  const active = await prisma.$queryRaw<{ leg_code: string }[]>`
+    SELECT leg_code FROM dbo.payment_intent
+    WHERE batch_id = ${batch.id} AND status IN ('pending', 'processing')
+  `;
+
+  const paidSet = new Set(paid.map((p) => p.leg_code));
+  const activeSet = new Set(active.map((a) => a.leg_code));
+
+  const views = legs.map((l) => ({
+    ...l,
+    status: paidSet.has(l.code)
+      ? "paid"
+      : activeSet.has(l.code)
+        ? "in_progress"
+        : "due",
+  }));
+
+  return {
+    id: batch.id,
+    legs: views,
+    complete: views.every((v) => v.status === "paid"),
+    createdAt: batch.created_at,
+    invoiceCount: JSON.parse(batch.invoice_ids_json ?? "[]").length,
+    creditCount: JSON.parse(batch.credit_ids_json ?? "[]").length,
+    totalUsd: Number(batch.total_usd ?? 0),
+  };
+}
+
+// Batches that are still open (not discarded), newest first
+async function activeBatchRows(
+  companyId: string,
+  userId: number,
+  db: any = getPrisma(companyId),
+) {
+  return db.$queryRaw`
+    SELECT id, legs_json, request_json, invoice_ids_json, credit_ids_json, created_at
+    FROM dbo.payment_batch
+    WHERE web_account_id = ${userId} AND status = 'open'
+    ORDER BY created_at DESC
+  `;
+}
+
+const loadBatch = async (
+  companyId: string,
+  userId: number,
+  batchId: string,
+) => {
+  const [batch] = await getPrisma(companyId).$queryRaw<any[]>`
+    SELECT id, legs_json FROM dbo.payment_batch
+    WHERE id = ${batchId} AND web_account_id = ${userId}
+  `;
+  if (!batch) return null;
+  return loadBatchView(companyId, batch);
+};
+
+const listOpenBatches = async (companyId: string, userId: number) => {
+  const rows = await activeBatchRows(companyId, userId);
+  const views = await Promise.all(
+    rows.map((r: any) => loadBatchView(companyId, r)),
+  );
+  return views.filter((v) => !v.complete);
+};
+
+const createBatch = async (companyId: string, userId: number, body: any) => {
+  if (body.mode !== "fifo" && body.mode !== "manual") {
+    throw new HttpError(400, "Invalid mode");
+  }
+
+  const creditNotes = body.creditNotes ?? [];
+  const preview = await runPreview(companyId, userId, body, creditNotes);
+
+  const legs: Leg[] = [];
+  for (const line of preview.cash_usage ?? []) {
+    const whish = WHISH_CURRENCY[line.currency];
+    if (!whish)
+      throw new HttpError(400, `${line.currency_symbol} cannot be paid online`);
+
+    const amount =
+      whish === "LBP"
+        ? Math.round(Number(line.used_amount))
+        : Number(Number(line.used_amount).toFixed(2));
+
+    if (amount < MIN[whish])
+      throw new HttpError(400, `Amount is below the minimum for ${whish}`);
+    legs.push({
+      code: line.currency,
+      whish,
+      symbol: line.currency_symbol,
+      amount,
+    });
+  }
+
+  if (!legs.length) {
+    throw new HttpError(
+      400,
+      "Nothing to pay online. Credit notes cover this amount.",
+    );
+  }
+
+  const invoiceIds = (preview.allocations ?? []).map((a: any) =>
+    String(a.open_invoice_id),
+  );
+  const creditIds = (preview.credits ?? []).map((c: any) =>
+    String(c.open_invoice_id),
+  );
+  const mine = new Set([...invoiceIds, ...creditIds]);
+
+  const account = await getAccountCode(companyId, userId);
+  const id = randomUUID();
+  const prisma = getPrisma(companyId);
+
+  await prisma.$transaction(async (tx) => {
+    // Serialize plan creation and payment starts for this account
+    await tx.$queryRaw`
+      SELECT id FROM dbo.web_accounts WITH (UPDLOCK, HOLDLOCK) WHERE id = ${userId}
+    `;
+
+    const rows = await activeBatchRows(companyId, userId, tx);
+    for (const r of rows) {
+      const view = await loadBatchView(companyId, r);
+      if (view.complete) continue;
+
+      const taken = [
+        ...JSON.parse(r.invoice_ids_json),
+        ...JSON.parse(r.credit_ids_json),
+      ];
+      if (taken.some((t: string) => mine.has(t))) {
+        throw new HttpError(
+          409,
+          "One of these invoices is already in a payment plan. Continue or discard that plan first.",
+          { batchId: r.id },
+        );
+      }
+    }
+
+    await tx.$executeRaw`
+      INSERT INTO dbo.payment_batch
+        (id, web_account_id, client_code, request_json, legs_json, invoice_ids_json, credit_ids_json)
+      VALUES
+        (${id}, ${userId}, ${account.code}, ${JSON.stringify(body)},
+         ${JSON.stringify(legs)}, ${JSON.stringify(invoiceIds)}, ${JSON.stringify(creditIds)})
+    `;
+  });
+
+  return loadBatch(companyId, userId, id);
+};
+
+const payLeg = async (
+  companyId: string,
+  userId: number,
+  batchId: string,
+  code: string,
+) => {
+  const prisma = getPrisma(companyId);
+
+  const [batch] = await prisma.$queryRaw<any[]>`
+    SELECT id, client_code, request_json, legs_json, status FROM dbo.payment_batch
+    WHERE id = ${batchId} AND web_account_id = ${userId}
+  `;
+  if (!batch) throw new HttpError(404, "Payment not found");
+  if (batch.status !== "open")
+    throw new HttpError(409, "This payment plan was discarded");
+
+  const legs: Leg[] = JSON.parse(batch.legs_json);
+  const leg = legs.find((l) => l.code === code);
+  if (!leg) throw new HttpError(404, "Currency is not part of this payment");
+
+  const before = await loadBatchView(companyId, batch);
+  const anyPaid = before.legs.some((l) => l.status === "paid");
+
+  const request = JSON.parse(batch.request_json);
+  const preview = await runPreview(
+    companyId,
+    userId,
+    request,
+    anyPaid ? [] : (request.creditNotes ?? []),
+    code,
+  );
+
+  const line = preview.cash_usage?.find((x: any) => x.currency === code);
+  const raw = Number(line?.used_amount ?? 0);
+  const amount = leg.whish === "LBP" ? Math.round(raw) : Number(raw.toFixed(2));
+
+  const tolerance = leg.whish === "LBP" ? 1 : 0.01;
+  if (Math.abs(amount - leg.amount) > tolerance) {
+    throw new HttpError(
+      409,
+      "The amount changed since you reviewed it. Please review the payment again.",
+    );
+  }
+  if (amount < MIN[leg.whish]) {
+    throw new HttpError(400, "Amount is below the minimum for this currency");
+  }
+
+  const externalId = randomUUID();
+
+  await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`
+      SELECT id FROM dbo.web_accounts WITH (UPDLOCK, HOLDLOCK) WHERE id = ${userId}
+    `;
+
+    const view = await loadBatchView(companyId, batch);
+    if (view.legs.find((l) => l.code === code)?.status === "paid") {
+      throw new HttpError(409, "This currency is already paid");
+    }
+    if (view.legs.some((l) => l.status === "in_progress")) {
+      throw new HttpError(
+        409,
+        "Another payment is still in progress. Wait for it to finish.",
+      );
+    }
+
+    await tx.$executeRaw`
+      INSERT INTO dbo.payment_intent
+        (id, client_code, web_account_id, method, currency, amount,
+         allocation_json, batch_id, leg_code)
+      VALUES
+        (${externalId}, ${batch.client_code}, ${userId}, 'whish', ${leg.whish},
+         ${toWhishAmount(leg.whish, amount)}, ${JSON.stringify(preview)},
+         ${batchId}, ${code})
+    `;
+  });
+
+  let collectUrl: string;
+  try {
+    collectUrl = await createWhishPayment(companyId, {
+      amount: toWhishAmount(leg.whish, amount),
+      currency: leg.whish,
+      externalId,
+      invoice: `Invoice payment ${batchId.slice(0, 8)}`,
+    });
+  } catch {
+    await prisma.$executeRaw`
+      UPDATE dbo.payment_intent SET status = 'failed', failure_reason = 'whish_create_failed',
+        updated_at = GETDATE() WHERE id = ${externalId}
+    `;
+    throw new HttpError(502, "Could not start the payment. Please try again.");
+  }
+
+  await prisma.$executeRaw`
+    UPDATE dbo.payment_intent SET collect_url = ${collectUrl}, updated_at = GETDATE()
+    WHERE id = ${externalId}
+  `;
+
+  return { externalId, collectUrl };
+};
+
+const discardBatch = async (
+  companyId: string,
+  userId: number,
+  batchId: string,
+) => {
+  const prisma = getPrisma(companyId);
+
+  const [batch] = await prisma.$queryRaw<any[]>`
+    SELECT id, legs_json, status FROM dbo.payment_batch
+    WHERE id = ${batchId} AND web_account_id = ${userId}
+  `;
+  if (!batch) throw new HttpError(404, "Payment not found");
+  if (batch.status !== "open")
+    throw new HttpError(409, "This payment plan is already closed");
+
+  let view = await loadBatchView(companyId, batch);
+  if (view.legs.some((l) => l.status === "paid")) {
+    throw new HttpError(
+      409,
+      "A currency in this plan is already paid, so it can't be discarded.",
+    );
+  }
+
+  // Ask Whish about any intent still pending before deciding
+  const pending = await prisma.$queryRaw<{ id: string }[]>`
+    SELECT id FROM dbo.payment_intent WHERE batch_id = ${batchId} AND status = 'pending'
+  `;
+  for (const p of pending) {
+    await settleIntent(companyId, p.id).catch(console.error);
+  }
+
+  view = await loadBatchView(companyId, batch);
+  if (view.legs.some((l) => l.status === "paid")) {
+    throw new HttpError(
+      409,
+      "A payment in this plan just completed, so it can't be discarded.",
+    );
+  }
+  if (view.legs.some((l) => l.status === "in_progress")) {
+    throw new HttpError(
+      409,
+      "A payment is still in progress. Try again in a few minutes.",
+    );
+  }
+
+  await prisma.$executeRaw`
+    UPDATE dbo.payment_batch SET status = 'discarded'
+    WHERE id = ${batchId} AND status = 'open'
+  `;
+
+  return { id: batchId, status: "discarded" };
+};
+
+const loadIntentView = async (
+  companyId: string,
+  userId: number,
+  id: string,
+) => {
+  const prisma = getPrisma(companyId);
+  const find = () => prisma.$queryRaw<any[]>`
+    SELECT id, status, amount, currency, leg_code, batch_id,
+           allocation_json, paid_at, failure_reason
+    FROM dbo.payment_intent
+    WHERE id = ${id} AND web_account_id = ${userId}
+  `;
+
+  let [intent] = await find();
+  if (!intent) throw new HttpError(404, "Not found");
+
+  // The result page doubles as a reconciliation trigger
+  if (intent.status === "pending") {
+    await settleIntent(companyId, id).catch(console.error);
+    [intent] = await find();
+  }
+
+  const alloc = intent.allocation_json
+    ? JSON.parse(intent.allocation_json)
+    : {};
+  const batch = intent.batch_id
+    ? await loadBatch(companyId, userId, intent.batch_id)
+    : null;
+
+  return {
+    id: intent.id,
+    status: intent.status,
+    amount: intent.amount,
+    currency: intent.currency,
+    leg_code: intent.leg_code,
+    paid_at: intent.paid_at,
+    failure_reason: intent.failure_reason,
+    allocations: alloc.allocations ?? [],
+    credits: alloc.credits ?? [],
+    batch,
+  };
+};
+
+// PLACEHOLDER: logs only. Replace with the real posting logic.
+// The real version must re-validate balances under locks, then insert
+// collection_header / collection_body / collection_header_open_invoice
+// and reduce open_invoice balances, all in one transaction.
+const postCollection = async (companyId: string, intent: any) => {
+  console.log("[postCollection placeholder]", {
+    companyId,
+    intentId: intent.id,
+    currency: intent.currency,
+    amount: intent.amount,
+    allocation: intent.allocation_json,
+  });
+};
+
 export {
   getPendingOpenInvoices,
   getCreditNotes,
   fifoPreviewController,
   manualPreviewController,
   getCurrenciesController,
+  loadBatch,
+  listOpenBatches,
+  createBatch,
+  payLeg,
+  discardBatch,
+  loadIntentView,
+  postCollection,
 };

@@ -374,9 +374,8 @@ const AutomaticPaymentModals = ({
           setShowAutomaticPreview(true);
         }}
         cashUsage={previewData?.cash_usage ?? []}
-        onCheckout={(methods) => {
-          console.log(methods);
-
+        onCheckout={() => {
+          setShowPaymentMethod(false);
           onCheckout();
         }}
       />

@@ -1107,6 +1107,40 @@ const getCurrencies = async (): Promise<AxiosResponse> => {
   });
 };
 
+const createCollectionBatch = (body: any): Promise<AxiosResponse> =>
+  axios.post(`${privateApi}/collection/batch`, body, { withCredentials: true });
+
+const getCollectionBatch = (id: string): Promise<AxiosResponse> =>
+  axios.get(`${privateApi}/collection/batch/${id}`, { withCredentials: true });
+
+const getOpenCollectionBatches = (): Promise<AxiosResponse> =>
+  axios.get(`${privateApi}/collection/batch/open`, { withCredentials: true });
+
+const payCollectionBatchLeg = (
+  id: string,
+  code: string,
+): Promise<AxiosResponse> =>
+  axios.post(
+    `${privateApi}/collection/batch/${id}/pay`,
+    { code },
+    { withCredentials: true },
+  );
+
+const discardCollectionBatch = (id: string): Promise<AxiosResponse> =>
+  axios.post(
+    `${privateApi}/collection/batch/${id}/discard`,
+    {},
+    { withCredentials: true },
+  );
+
+const getCollectionIntent = async (
+  id: string | number,
+): Promise<AxiosResponse> => {
+  return axios.get(`${privateApi}/collection/intent/${id}`, {
+    withCredentials: true,
+  });
+};
+
 //////
 ////////ACTIVATION ApiCalls
 //////
@@ -1218,6 +1252,12 @@ export {
   fifoPreview,
   manualPreview,
   getCurrencies,
+  createCollectionBatch,
+  getCollectionBatch,
+  getOpenCollectionBatches,
+  payCollectionBatchLeg,
+  discardCollectionBatch,
+  getCollectionIntent,
   //Activation
   getLicensedCompanies,
 };

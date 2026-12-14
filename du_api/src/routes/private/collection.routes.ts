@@ -5,6 +5,13 @@ import {
   fifoPreviewController,
   manualPreviewController,
   getCurrenciesController,
+  HttpError,
+  createBatch,
+  listOpenBatches,
+  loadBatch,
+  payLeg,
+  loadIntentView,
+  discardBatch,
 } from "../../crud/collectionController";
 import { getUserId } from "../../lib/utils";
 const router = new Hono();
@@ -156,5 +163,69 @@ router.get("/currencies", async (c) => {
     );
   }
 });
+
+const companyOf = (c: any) =>
+  String(c.get("companyId") ?? process.env.DEFAULT_COMPANY ?? "");
+
+const handle =
+  (fn: (c: any, userId: number, companyId: string) => Promise<any>) =>
+  async (c: any) => {
+    try {
+      const userId = await getUserId(c);
+      const data = await fn(c, userId, companyOf(c));
+      return c.json({ message: "ok", result: data }, 200);
+    } catch (e: any) {
+      const status = e instanceof HttpError ? e.status : 500;
+      if (status === 500) console.error(e);
+      return c.json(
+        {
+          message: e?.message ?? "Something went wrong",
+          result: e?.data ?? null,
+        },
+        status,
+      );
+    }
+  };
+
+// Create the plan from the reviewed preview request
+router.post(
+  "/batch",
+  handle(async (c, u, co) => createBatch(co, u, await c.req.json())),
+);
+
+// Banner on the collection page
+router.get(
+  "/batch/open",
+  handle(async (_c, u, co) => listOpenBatches(co, u)),
+);
+
+router.get(
+  "/batch/:id",
+  handle(async (c, u, co) => {
+    const batch = await loadBatch(co, u, c.req.param("id"));
+    if (!batch) throw new HttpError(404, "Payment not found");
+    return batch;
+  }),
+);
+
+// Start one currency leg and get the Whish link
+router.post(
+  "/batch/:id/pay",
+  handle(async (c, u, co) => {
+    const { code } = await c.req.json();
+    return payLeg(co, u, c.req.param("id"), code);
+  }),
+);
+
+router.post(
+  "/batch/:id/discard",
+  handle((c, u, co) => discardBatch(co, u, c.req.param("id"))),
+);
+
+// Result page polls this
+router.get(
+  "/intent/:id",
+  handle(async (c, u, co) => loadIntentView(co, u, c.req.param("id"))),
+);
 
 export default router;

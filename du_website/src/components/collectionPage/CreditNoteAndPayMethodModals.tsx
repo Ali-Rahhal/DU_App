@@ -66,10 +66,14 @@ const CreditNoteAndPayMethodModals = ({
   onCheckout,
 }: Props) => {
   const PAYMENT_METHODS = [
-    "Wish Payment",
-    "Visa",
-    "Mastercard",
-    "Salesperson Request (Cash)",
+    { value: "Wish Payment", label: "Wish Payment", enabled: true },
+    { value: "Visa", label: "Visa (soon)", enabled: false },
+    { value: "Mastercard", label: "Mastercard (soon)", enabled: false },
+    {
+      value: "Salesperson Request (Cash)",
+      label: "Cash (soon)",
+      enabled: false,
+    },
   ];
   const [paymentMethods, setPaymentMethods] = useState<Record<string, string>>(
     {},
@@ -234,9 +238,13 @@ const CreditNoteAndPayMethodModals = ({
                         }))
                       }
                     >
-                      {PAYMENT_METHODS.map((method) => (
-                        <option key={method} value={method}>
-                          {method}
+                      {PAYMENT_METHODS.map((m) => (
+                        <option
+                          key={m.value}
+                          value={m.value}
+                          disabled={!m.enabled}
+                        >
+                          {m.label}
                         </option>
                       ))}
                     </Form.Select>
@@ -264,7 +272,7 @@ const CreditNoteAndPayMethodModals = ({
               )
             }
           >
-            Checkout
+            Create payment plan
           </Button>
         </Modal.Footer>
       </Modal>

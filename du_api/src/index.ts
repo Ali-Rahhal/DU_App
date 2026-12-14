@@ -24,8 +24,10 @@ import aiRoutes from "./routes/private/ai.routes";
 import returnRoutes from "./routes/private/returns.routes";
 import collectionRoutes from "./routes/private/collection.routes";
 import licenseRoutes from "./routes/public/license.routes";
+import whishPaymentRoutes from "./routes/public/whishPayment.routes";
 
 import { licenseMiddleware } from "./middleware/licenseMiddleware";
+import { startWhishPoller } from "./lib/whishPoller";
 
 //@ts-ignore
 BigInt.prototype.toJSON = function () {
@@ -50,9 +52,12 @@ app.use(
   "/api/*",
   cors({
     origin: [
-      ////quayo du server:
-      "http://159.195.23.130:5006",
+      ////dev:
       "http://localhost:5006",
+      ////quayo du server:
+      // "https://testportal.quayomobility.com/",
+      // "http://159.195.23.130:5006",
+      // "http://localhost:5006",
       ////quayo vitalait server:
       // "http://159.195.23.130:5008",
       // "http://localhost:5008",
@@ -100,6 +105,7 @@ async function authMiddleware(c, next) {
 }
 
 app.use("*", compress());
+app.route(`${PUBLIC_API}`, whishPaymentRoutes);
 app.use(`${PRIVATE_API}/*`, authMiddleware);
 
 app.use("*", licenseMiddleware);
@@ -135,6 +141,8 @@ app.route(`${PRIVATE_API}/collection`, collectionRoutes);
 const port = Number(process.env.PORT) || 5003;
 
 console.log(`Server is running on port ${port}`);
+
+startWhishPoller();
 
 serve({
   fetch: app.fetch,

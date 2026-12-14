@@ -1152,3 +1152,35 @@ model password_reset_codes {
 
   @@index([moh_number], map: "IX_password_reset_codes_moh")
 }
+
+model payment_batch {
+  id               String   @id(map: "PK__payment___3213E83F3F5536AA") @db.NVarChar(50)
+  web_account_id   Int
+  client_code      String   @db.NVarChar(50)
+  request_json     String   @db.NVarChar(Max)
+  legs_json        String   @db.NVarChar(Max)
+  created_at       DateTime @default(now(), map: "DF__payment_b__creat__05F8DC4F")
+  status           String   @default("open", map: "DF_payment_batch_status") @db.NVarChar(20)
+  invoice_ids_json String   @default("[]", map: "DF_payment_batch_inv") @db.NVarChar(Max)
+  credit_ids_json  String   @default("[]", map: "DF_payment_batch_cr") @db.NVarChar(Max)
+}
+
+model payment_intent {
+  id              String    @id(map: "PK__payment___3213E83FF68FAB74") @db.NVarChar(50)
+  client_code     String    @db.NVarChar(50)
+  web_account_id  Int
+  method          String    @db.NVarChar(20)
+  currency        String    @db.NVarChar(3)
+  amount          Decimal   @db.Decimal(18, 2)
+  allocation_json String    @db.NVarChar(Max)
+  status          String    @default("pending", map: "DF__payment_i__statu__72E607DB") @db.NVarChar(20)
+  collect_url     String?   @db.NVarChar(500)
+  failure_reason  String?   @db.NVarChar(500)
+  created_at      DateTime  @default(now(), map: "DF__payment_i__creat__73DA2C14")
+  updated_at      DateTime  @default(now(), map: "DF__payment_i__updat__74CE504D")
+  paid_at         DateTime?
+  batch_id        String?   @db.NVarChar(50)
+  leg_code        String?   @db.NVarChar(20)
+
+  @@index([status, created_at], map: "IX_payment_intent_status")
+}

@@ -101,6 +101,7 @@ const getAISuggestedProducts = async (
     WHERE
       it.is_active = 1
       AND it.status = 1
+      AND it.is_portal = 1
 
     ORDER BY NEWID()
   `;

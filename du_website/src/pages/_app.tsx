@@ -14,6 +14,7 @@ import { useCompanyAssets } from "@/hooks/useCompanyAssets";
 import PWAProvider from "@/components/common/PWAProvider";
 import NextNProgress from "nextjs-progressbar";
 import { Slide } from "react-toastify";
+import AppIconNotice from "@/components/common/AppIconNotice";
 const ToastContainer = dynamic(
   () => import("react-toastify").then((mod) => mod.ToastContainer),
   { ssr: false },
@@ -136,6 +137,12 @@ function App({ Component, pageProps }) {
         <meta name="description" content="" />
         <link rel="icon" href={companyHydrated ? companyFavicon : ""} />
 
+        <link
+          rel="apple-touch-icon"
+          sizes="180x180"
+          href="icon/apple-touch-icon.png"
+        />
+
         <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
       </Head>
@@ -157,6 +164,7 @@ function App({ Component, pageProps }) {
             newestOnTop
             transition={Slide}
           />
+          <AppIconNotice />
         </NextIntlClientProvider>
       </div>
     </>

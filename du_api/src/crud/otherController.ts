@@ -437,6 +437,7 @@ const getDashboardData = async (user_id: number, companyId: string) => {
         AND tb.is_active = 1
         AND tb.approved_quantity > 0                    -- Only positive quantities
         AND i.is_active = 1
+        AND i.is_portal = 1
     GROUP BY
         CASE
             WHEN @com = 'SADCO' THEN
@@ -556,6 +557,7 @@ const getDashboardData = async (user_id: number, companyId: string) => {
         AND tb.approved_quantity > 0
         AND i.is_active = 1
         AND i.status = 1
+        AND i.is_portal = 1
     GROUP BY i.item_code, i.description
     ORDER BY SUM(tb.total_final_price) DESC;
 

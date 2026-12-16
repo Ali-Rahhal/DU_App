@@ -1,6 +1,6 @@
 {
-  "name": "Client Portal",
-  "short_name": "CP",
+  "name": "SADCO Client Portal",
+  "short_name": "SADCO",
   "lang": "en-US",
   "dir": "auto",
   "display": "standalone",
@@ -13,24 +13,26 @@
     {
       "src": "icon/icon192.png",
       "type": "image/png",
-      "sizes": "192x192"
+      "sizes": "192x192",
+      "purpose": "any"
     },
     {
       "src": "icon/icon512.png",
       "type": "image/png",
-      "sizes": "512x512"
+      "sizes": "512x512",
+      "purpose": "maskable"
     }
   ],
   "screenshots": [
     {
       "src": "/screenshots/desktop.png",
-      "sizes": "1924x842",
+      "sizes": "1920x1080",
       "type": "image/png",
       "form_factor": "wide"
     },
     {
       "src": "/screenshots/mobile.png",
-      "sizes": "338x690",
+      "sizes": "409x889",
       "type": "image/png"
     }
   ]

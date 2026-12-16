@@ -219,6 +219,7 @@ const getProductsSurvey = async (
         FROM item as it      
         WHERE it.is_active = 1
         AND it.status = 1
+        AND it.is_portal = 1
         ${searchFilter}
         `;
   const count = await prisma.$queryRaw(countQuery);
@@ -227,7 +228,7 @@ const getProductsSurvey = async (
       value=it.item_code,
       text=it.description
       FROM item as it
-      Where it.is_active = 1 AND it.status = 1
+      Where it.is_active = 1 AND it.status = 1 AND it.is_portal = 1
         ${searchFilter}
         ORDER BY date_added DESC
         OFFSET ${skip} ROWS FETCH NEXT ${take} ROWS ONLY

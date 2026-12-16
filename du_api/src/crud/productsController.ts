@@ -295,6 +295,7 @@ const getProducts = async (
       WHERE
         it.is_active = 1
         AND it.status = 1
+        AND it.is_portal = 1
 
         ${categoryFilter}
         ${iplFilter}
@@ -405,6 +406,7 @@ const getProducts = async (
               wcsdc.expiry_date IS NOT NULL
               AND wcsdc.quantity > 0
               AND it.status = 1
+              AND it.is_portal = 1
 
               AND DATEDIFF(
                 MONTH,
@@ -644,6 +646,7 @@ const getProductInfo = async (
         WHERE
           it.is_active = 1
           AND it.status = 1
+          AND it.is_portal = 1
           AND it.item_code = ${item_code}
 
       ) as i
@@ -777,6 +780,7 @@ const getProductInfo = async (
     WHERE
       it.item_code = ${item_code}
       AND it.status = 1
+      AND it.is_portal = 1
 
       AND wcsdc.expiry_date IS NOT NULL
 
@@ -884,6 +888,7 @@ const getBrands = async (companyId: string) => {
     WHERE ib.is_active = 1
       AND it.is_active = 1
       AND it.status = 1
+      AND it.is_portal = 1
       AND EXISTS (
           SELECT 1
           FROM dbo.item_price_list AS ipl

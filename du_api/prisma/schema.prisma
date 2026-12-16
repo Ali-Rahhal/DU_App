@@ -322,6 +322,7 @@ model item {
   Item_type                                                       Int?
   item_order                                                      Int                   @default(0, map: "DF__item__item_order__28ED12D1")
   is_new                                                          Boolean               @default(false, map: "DF__item__is_new__6CA31EA0")
+  is_portal                                                       Boolean               @default(true, map: "DF_item_is_portal")
   item_alternatives_item_alternatives_alternative_item_codeToitem item_alternatives[]   @relation("item_alternatives_alternative_item_codeToitem")
   item_alternatives_item_alternatives_item_codeToitem             item_alternatives[]   @relation("item_alternatives_item_codeToitem")
   item_restock_config                                             item_restock_config[]
